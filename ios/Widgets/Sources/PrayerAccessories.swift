@@ -3,11 +3,11 @@ import WidgetKit
 
 /// Lock Screen complications.
 ///
-/// These are the one place the skin does not apply: the system renders
+/// These are the one place the palette does not apply: the system renders
 /// accessory widgets in its own monochrome vibrancy and ignores colour
-/// outright, so the amber would arrive as grey. What survives is the
-/// typeface, which is most of the look anyway — every string here stays
-/// monospaced and tracked.
+/// outright, so the amber and the gold would both arrive as grey. What does
+/// survive is the typeface, which is most of the look anyway — Terminal stays
+/// monospaced and tracked here, Sanctuary stays serif.
 ///
 /// There is no circular tile. A circular complication is about forty points
 /// across and holds roughly four characters; there is no prayer, and no
@@ -17,13 +17,14 @@ import WidgetKit
 /// Three lines — the title and the opening of the prayer.
 struct RectangularLine: View {
     let entry: PrayerEntry
+    @Environment(\.skin) private var skin
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             if let prayer = entry.prayer {
                 Text(prayer.title.uppercased())
-                    .font(TerminalType.font(10, .medium))
-                    .tracking(1.2)
+                    .font(TileFace.label(skin))
+                    .tracking(skin.tracking)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     // On a tinted or accented Lock Screen the system renders
@@ -37,29 +38,69 @@ struct RectangularLine: View {
                 // length of an arm. Most prayers still end in an ellipsis
                 // here, which is what a Lock Screen line is — the opening,
                 // and a tap to the rest.
-                Text(entry.prayer?.text ?? "")
-                    .font(TerminalType.font(10))
+                Text(prayer.text)
+                    .font(TileFace.body(skin, 10))
                     .lineLimit(3)
                     .minimumScaleFactor(0.85)
             } else {
-                Text("NO PRAYERS").font(TerminalType.font(10, .medium)).tracking(1.2)
+                Text("NO PRAYERS").font(TileFace.label(skin)).tracking(skin.tracking)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(.clear, for: .widget)
+        .lockInset()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(entry.prayer.map { "\($0.title). \($0.text)" } ?? "No prayers")
     }
 }
 
-/// One line, beside the clock. The title only: the inline slot is a single
+/// The same slot, set to the office instead: which hour it is, what it is
+/// called, and what follows. A Lock Screen is where the question "is it
+/// Compline yet" actually gets asked.
+struct RectangularHour: View {
+    let entry: PrayerEntry
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let hour = entry.hour {
+                Text("NOW · \(hour.when.uppercased())")
+                    .font(TileFace.micro(skin))
+                    .tracking(skin.tracking)
+                    .lineLimit(1)
+                    .widgetAccentable()
+                Text(hour.title)
+                    .font(TileFace.display(skin, 15))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let next = entry.next {
+                    Text("NEXT · \(next.title.uppercased())")
+                        .font(TileFace.micro(skin))
+                        .tracking(skin.tracking)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            } else {
+                Text("NO OFFICE").font(TileFace.label(skin)).tracking(skin.tracking)
+            }
+        }
+        .lockInset()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(entry.hour.map { "\($0.title), due now" } ?? "No office")
+    }
+}
+
+/// One line, beside the clock. The name only: the inline slot is a single
 /// line of system-sized text that the system also truncates, and half a
 /// sentence of a prayer cut mid-clause is worse than its name.
 struct InlineLine: View {
     let entry: PrayerEntry
 
+    private var text: String {
+        if entry.subject == .office { entry.hour?.title ?? "Prayers" }
+        else { entry.prayer?.title ?? "Prayers" }
+    }
+
     var body: some View {
-        Text(entry.prayer.map { "✠ \($0.title)" } ?? "✠ Prayers")
+        Text("✠ \(text)")
             .containerBackground(.clear, for: .widget)
     }
 }
@@ -69,9 +110,28 @@ struct LockTile: View {
     let entry: PrayerEntry
 
     var body: some View {
-        switch family {
-        case .accessoryInline: InlineLine(entry: entry)
-        default:               RectangularLine(entry: entry)
+        Group {
+            switch family {
+            case .accessoryInline:
+                InlineLine(entry: entry)
+            default:
+                if entry.subject == .office {
+                    RectangularHour(entry: entry)
+                } else {
+                    RectangularLine(entry: entry)
+                }
+            }
         }
+        // Read here, not carried in the entry, for the same reason the home
+        // tiles read it: the timeline is a calendar and the skin is not a
+        // fact about an hour of the day.
+        .environment(\.skin, SkinStore.current)
+    }
+}
+
+private extension View {
+    func lockInset() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .containerBackground(.clear, for: .widget)
     }
 }

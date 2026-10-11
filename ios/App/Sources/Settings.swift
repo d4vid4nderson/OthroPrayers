@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WidgetKit
 
 /// The app's preferences. Deliberately few.
 ///
@@ -22,14 +23,16 @@ final class Settings: ObservableObject {
 
     /// Which of the two designed systems the app is wearing.
     ///
-    /// The home screen icon follows it. That is the one piece of this setting
-    /// that outlives the app being open, and it is the point: a book that
-    /// looks like a console inside should not be a gold medallion on the home
-    /// screen you reach it from.
+    /// The home screen icon follows it, and so do the tiles. Those are the two
+    /// pieces of this setting that outlive the app being open, and that is the
+    /// point: a book that looks like a console inside should not be a gold
+    /// medallion on the home screen you reach it from, sitting above a gold
+    /// tile quoting it.
     @Published var skin: Skin.Kind {
         didSet {
             store.set(skin.rawValue, forKey: Key.skin)
             AppIcon.follow(skin)
+            publish()
         }
     }
 
@@ -47,6 +50,16 @@ final class Settings: ObservableObject {
         hourReminders = store.bool(forKey: Key.reminders)
         lastRead = store.string(forKey: Key.lastRead) ?? ""
         skin = store.string(forKey: Key.skin).flatMap(Skin.Kind.init) ?? .sanctuary
+        // A reader who chose Terminal before the widgets existed has it only
+        // in this app's own defaults, so the first launch after an update is
+        // where the tiles are told. After that `didSet` carries it.
+        publish()
+    }
+
+    /// Hands the skin across to the widget extension, and repaints the tiles
+    /// if it actually moved.
+    private func publish() {
+        if SkinStore.write(skin) { WidgetCenter.shared.reloadAllTimelines() }
     }
 }
 

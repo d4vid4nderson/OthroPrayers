@@ -10,12 +10,20 @@ import Foundation
 // pages of structure.
 
 /// One prayer, reduced to what fits on a tile.
-struct TilePrayer: Hashable {
+struct TilePrayer: Hashable, Identifiable {
     let title: String
     let text: String
     /// The page it came from — the footer line, and where tapping goes.
     let source: String
     let slug: String
+
+    /// What a configured tile stores when the reader picks this one.
+    ///
+    /// The page slug alone will not do: a page holds several prayers, and the
+    /// title alone will not either — the book sets four different Collects.
+    /// The pair is unique, and it survives a rebuild of the book in a way an
+    /// index into the pool would not.
+    var id: String { "\(slug)#\(title)" }
 }
 
 enum PrayerPool {
@@ -63,9 +71,24 @@ enum PrayerPool {
               let file = try? JSONDecoder().decode(ContentFile.self, from: data)
         else { return [] }
 
-        return file.pages
+        let found = file.pages
             .filter { !skipped.contains($0.slug) }
             .flatMap { page in units(of: page).compactMap { tile($0, on: page) } }
+
+        // One copy of each prayer, not one per page that prints it. The book
+        // sets the Hail Mary at morning, noon and evening and the Lord's
+        // Prayer three times over, which is right in a book and wrong in a
+        // pool: it made those prayers three times as likely to come up as any
+        // other, and it would have offered the reader three identical rows to
+        // choose between in the widget's own picker.
+        var seen: Set<String> = []
+        return found.filter { seen.insert($0.text).inserted }
+    }
+
+    /// The prayer a configured tile asked for, or nothing if the book has
+    /// stopped printing it.
+    static func find(_ id: TilePrayer.ID) -> TilePrayer? {
+        all.first { $0.id == id }
     }
 
     /// A heading and everything under it, up to the next heading. The same
@@ -175,6 +198,15 @@ enum HourOfTheDay {
     static func due(at date: Date) -> Hour? {
         let h = Calendar.current.component(.hour, from: date)
         return hours.first { $0.covers(hour: h) } ?? hours.first
+    }
+
+    /// The offices that follow the one due now, in order. The day is a ring —
+    /// Compline is followed by the next morning — so this wraps rather than
+    /// running out, and never comes back round to the office it started from.
+    static func after(_ date: Date, count: Int) -> [Hour] {
+        guard hours.count > 1, let now = due(at: date),
+              let i = hours.firstIndex(of: now) else { return [] }
+        return (1...min(count, hours.count - 1)).map { hours[(i + $0) % hours.count] }
     }
 }
 

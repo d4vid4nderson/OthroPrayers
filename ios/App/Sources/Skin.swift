@@ -27,26 +27,6 @@ extension Color {
     static let sanctuarySurface = Color(red: 0x15 / 255, green: 0x17 / 255, blue: 0x1C / 255)
 }
 
-/// The whole of the Terminal type scale, in fixed sizes.
-///
-/// The app itself does not use these — `Typeface` goes through Dynamic Type,
-/// because a prayer book that ignores the reader's text size is not finished.
-/// A widget cannot: WidgetKit hands out a tile of a fixed number of points,
-/// and a prayer set at the accessibility sizes would simply be clipped off the
-/// bottom of it. So the tiles measure in points and the app measures in text
-/// styles, and this enum is the part the tiles use.
-enum TerminalType {
-    static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
-    }
-
-    /// A tile's own headings — the prayer's name. Always uppercase, always
-    /// tracked out.
-    static let label = font(10, .medium)
-    /// The prompt line and the footers under it.
-    static let micro = font(9)
-}
-
 /// The palette and the shapes, as values.
 struct Skin: Sendable {
     enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
@@ -71,6 +51,20 @@ struct Skin: Sendable {
     var kind: Kind
     /// The page itself.
     var ground: Color
+    /// What a *tile* sits on, which is not always `ground`.
+    ///
+    /// iOS draws a specular rim along the top and bottom edge of every home
+    /// screen widget — roughly a third of white, composited over whatever the
+    /// tile painted underneath it — and nothing turns it off: the only API for
+    /// it, `widgetTexture`, is visionOS only. Against pure black that rim is a
+    /// lit outline floating in a void, which is what makes a tile look peeled
+    /// off the wallpaper rather than set on it. Lifting the surface barely
+    /// moves the rim itself but drops the ratio the eye is actually reading
+    /// from infinite to about seven, and the rim becomes the edge of a card.
+    /// Sanctuary's ground already sits at that luminance; Terminal's is black,
+    /// so on a tile it lifts to the value the other terminal widgets on this
+    /// home screen use.
+    var tileGround: Color
     /// A raised row — a list, a card. In Terminal it is the ground again:
     /// nothing is raised on a console, it is ruled off.
     var surface: Color
@@ -103,6 +97,7 @@ struct Skin: Sendable {
     static let sanctuary = Skin(
         kind: .sanctuary,
         ground: .sanctuaryGround,
+        tileGround: .sanctuaryGround,
         surface: .sanctuarySurface,
         accent: .sanctuaryGold,
         onAccent: .onGold,
@@ -123,6 +118,10 @@ struct Skin: Sendable {
     static let terminal = Skin(
         kind: .terminal,
         ground: .black,
+        // #0E0E0E, and the same #0E0E0E the weather and calendar tiles are
+        // painted with. Two terminal widgets stacked on one home screen have
+        // to be the same black or the newer one reads as a rendering fault.
+        tileGround: Color(white: 0.055),
         surface: .black,
         accent: Color(red: 1.0, green: 0.690, blue: 0.0),
         onAccent: .black,
@@ -154,5 +153,45 @@ extension View {
         environment(\.skin, skin)
             .tint(skin.accent)
             .background(skin.ground)
+    }
+}
+
+// MARK: - Across the two processes
+
+/// Which skin the book is wearing, somewhere both processes can see it.
+///
+/// `Settings` is the app's own preference and a widget extension cannot read
+/// it: a tile runs in its own process, with its own container, and
+/// `UserDefaults.standard` there is a different file. The one value the tiles
+/// need crosses on an App Group — written by the app whenever it changes, read
+/// by a tile when it draws.
+///
+/// Nothing else crosses. The tiles load the book from the bundle, which both
+/// targets already share, and a tile that needed to be told about the reader's
+/// arrangements or their last page would be a tile doing the app's job.
+enum SkinStore {
+    /// Declared in both targets' entitlements, and provisioned by automatic
+    /// signing. If it ever failed to provision, `UserDefaults(suiteName:)`
+    /// hands back a store nobody can read — and the tiles would quietly draw
+    /// Sanctuary, which is the right way round for a failure nobody sees.
+    static let group = "group.com.orthoprayers.western"
+
+    private static let key = "skin"
+    private static var shared: UserDefaults? { UserDefaults(suiteName: group) }
+
+    /// Sanctuary until the app says otherwise, which is also what a reader who
+    /// has never opened Settings is looking at.
+    static var current: Skin {
+        .of(shared?.string(forKey: key).flatMap(Skin.Kind.init) ?? .sanctuary)
+    }
+
+    /// Returns whether this moved anything, so the caller can decide whether
+    /// the tiles are worth waking. WidgetKit's reload budget is finite and a
+    /// reload on every launch would spend it on a skin that had not changed.
+    @discardableResult
+    static func write(_ kind: Skin.Kind) -> Bool {
+        guard let shared, shared.string(forKey: key) != kind.rawValue else { return false }
+        shared.set(kind.rawValue, forKey: key)
+        return true
     }
 }

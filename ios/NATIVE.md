@@ -92,27 +92,70 @@ python3 generate_terminal_icon.py     # needs Pillow
 
 Two, in the `PrayersWidgets` extension:
 
-- **Prayer** — small, medium and large home screen tiles. A prayer from the
-  book, a different one every hour.
-- **Prayer Line** — the same prayer on the Lock Screen, rectangular or inline.
+- **Prayer** — small, medium and large home screen tiles.
+- **Prayer Line** — the Lock Screen, rectangular or inline.
 
-Both are Terminal on either theme. A tile sits among everybody else's tiles and
-has to be legible from four feet away; Sanctuary's glass and its gold both
-depend on being the only lit thing on the screen, which on a home screen they
-never are.
+### What a tile shows
 
-The prayer is **deterministic, not random**: `PrayerPool` seeds a shuffle on
-the day and indexes it by the hour, so every time WidgetKit asks — on a reload,
-after a reboot, when the tile is added to a second home screen — it gets the
-same answer for the same hour, and the order is different tomorrow. The pool is
-the book's prayers minus its lists (the duties, the fasting norms, the Mass
-essay), filtered by length to what each tile can actually hold.
+Long-pressing a tile and choosing *Edit Widget* opens one question with three
+answers, declared as a `WidgetConfigurationIntent` in `PrayerIntent.swift`:
+
+- **A prayer each hour** — the default, and the point of the thing: a prayer
+  you did not go looking for.
+- **A prayer I choose** — one prayer, always. The picker lists the pool
+  alphabetically with the page each prayer is printed on underneath it,
+  because the book sets four different Collects, and it searches the text as
+  well as the title so "have mercy" finds the Jesus Prayer.
+- **The office due now** — not a prayer at all: which hour it is and what
+  follows. A door rather than a page, so the large tile carries the whole
+  day's offices with the current one lit, the medium the next two, and the
+  small the next one; every row is its own link, because somebody looking at
+  Compline in the afternoon is as likely to be reading ahead as to be behind.
+
+The reader's choice is stored as `slug#title`, which survives a rebuild of the
+book in a way an index into the pool would not. A tile set to a prayer a later
+edition has stopped printing falls back to the rotation rather than going
+blank.
+
+### Which prayer
+
+**Deterministic, not random.** `PrayerPool` seeds a shuffle on the day and
+indexes it by the hour, so every time WidgetKit asks — on a reload, after a
+reboot, when the tile is added to a second home screen — it gets the same
+answer for the same hour, and the order is different tomorrow. The pool is the
+book's prayers minus its lists (the duties, the fasting norms, the Mass essay),
+filtered by length to what each tile can actually hold, and deduplicated by
+text: the book prints the Hail Mary at morning, noon and evening, which is
+right in a book and would have made it three times as likely to come up here.
+
+### Which skin
+
+The tiles follow the app. `Settings` writes the theme to an App Group
+(`group.com.orthoprayers.western`, `SkinStore` in `Skin.swift`) and wakes the
+timelines; a tile reads it when it draws rather than carrying it in the
+timeline entry, because a theme is not a fact about an hour of the day. If the
+group ever failed to provision, the tiles would quietly draw Sanctuary — which
+is the right way round for a failure nobody sees.
+
+Each skin gets the half of its own page design that survives at tile scale:
+Terminal keeps the prompt line, the rules and the amber; Sanctuary keeps the
+gold ornament, the serif and the quiet. Terminal's tile is **not** painted the
+app's pure black but `#0E0E0E`, the same value the Terminal Weather and
+calendar tiles use — iOS draws a specular rim along the top and bottom edge of
+every widget and nothing turns it off, and against pure black that rim is a lit
+outline floating in a void. Two terminal widgets stacked on one home screen
+also have to be the same black, or the newer one reads as a rendering fault.
 
 The extension compiles `Skin.swift` and `Model.swift` from the app rather than
 going through a framework: the amber has to be defined exactly once, and the
 content types have to describe `content.json` exactly once. Tapping a tile
-opens that prayer through the `prayers://page/<slug>` deep link; the large
-tile's foot is its own link to the office due now.
+opens through the `prayers://page/<slug>` deep link.
+
+Type is set in **points** here, not text styles: WidgetKit hands out a
+rectangle of a fixed size, and a prayer at the accessibility sizes would be
+clipped off the bottom of it. `TileType` steps the size and line count by the
+length of the prayer so that every length lands at roughly the same printed
+height — the measure is what is held constant, not the number.
 
 ## What the native version gains over the WebView
 

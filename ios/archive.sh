@@ -100,6 +100,32 @@ xcodebuild archive \
 [ -d "$ARCHIVE" ] || { echo "    ARCHIVE FAILED"; exit 1; }
 echo "    archived -> ios/$ARCHIVE"
 
+# --- What the archive has to be carrying -----------------------------------
+# Two things ship silently broken if a build setting is dropped, and neither
+# shows up at runtime as anything but the feature quietly not happening: the
+# alternate icon needs two settings on the asset catalogue, and the App Group
+# the theme crosses to the widgets on needs an entitlement on both targets and
+# a provisioning profile that carries it. Both are asserted here, where a
+# failure costs a minute rather than a TestFlight round trip.
+APP="$ARCHIVE/Products/Applications/Prayers.app"
+APPEX="$APP/PlugIns/PrayersWidgets.appex"
+GROUP="group.com.orthoprayers.western"
+
+entitled() {
+  codesign -d --entitlements - "$1" 2>/dev/null | grep -q "$GROUP"
+}
+echo "==> Checking the archive"
+entitled "$APP"   || { echo "    MISSING: the app is not entitled to $GROUP"; exit 1; }
+entitled "$APPEX" || { echo "    MISSING: the widgets are not entitled to $GROUP"; exit 1; }
+/usr/libexec/PlistBuddy -c \
+  "Print :CFBundleIcons:CFBundleAlternateIcons:AppIcon-Terminal" \
+  "$APP/Info.plist" >/dev/null 2>&1 \
+  || { echo "    MISSING: AppIcon-Terminal is not in the bundle"; exit 1; }
+[ -d "$APPEX/Metadata.appintents" ] \
+  || { echo "    MISSING: the widgets have no AppIntents metadata, so the"; \
+       echo "             Edit Widget sheet will have nothing to offer"; exit 1; }
+echo "    icon, App Group and widget configuration all present"
+
 # --- Export ----------------------------------------------------------------
 cat > "$BUILD_DIR/ExportOptions.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

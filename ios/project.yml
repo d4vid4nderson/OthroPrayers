@@ -83,6 +83,17 @@ targets:
         # nobody drew. Set this to "1,2" only alongside a real iPad layout.
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+    # The App Group the skin crosses on: the app writes which theme it is
+    # wearing and the widget extension reads it. Both targets must declare the
+    # same group or the two processes get two separate stores and the tiles
+    # silently stay Sanctuary. Written from here rather than by hand —
+    # XcodeGen generates the file at this path and overwrites anything else
+    # there. Automatic signing provisions the group.
+    entitlements:
+      path: App/Prayers.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.orthoprayers.western
     dependencies:
       - target: PrayersWidgets
         embed: true
@@ -103,6 +114,12 @@ targets:
       # the same generated book the app reads, and from the same place, so a
       # tile cannot quote an edition the app has stopped shipping
       - path: Content
+    # The same group as the app; see the note on the app target.
+    entitlements:
+      path: Widgets/PrayersWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.orthoprayers.western
     info:
       path: Widgets/Info.plist
       properties:
