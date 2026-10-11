@@ -8,6 +8,7 @@ import SwiftUI
 /// is whatever is sounding.
 struct WorshipView: View {
     @EnvironmentObject private var player: Player
+    @Environment(\.skin) private var skin
 
     private let albums = Chant.albums
     private let singles = Chant.singles
@@ -15,6 +16,7 @@ struct WorshipView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
+                if skin.isTerminal { PromptLine(text: "Worship") }
                 if !albums.isEmpty {
                     shelf("Collections") {
                         VStack(spacing: 0) {
@@ -22,11 +24,11 @@ struct WorshipView: View {
                                 NavigationLink(value: album) { row(album) }
                                     .buttonStyle(.plain)
                                 if album.id != albums.last?.id {
-                                    Divider().padding(.leading, 18)
+                                    Divider().padding(.leading, skin.isTerminal ? 0 : 18)
                                 }
                             }
                         }
-                        .card()
+                        .panel()
                     }
                 }
 
@@ -38,8 +40,8 @@ struct WorshipView: View {
             .padding(.bottom, 24)
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
-        .background(Color.sanctuaryGround)
-        .navigationTitle("Worship")
+        .background(skin.ground)
+        .rootTitle("Worship")
         .navigationDestination(for: Album.self) { AlbumView(album: $0) }
         .nowPlayingBar()
     }
@@ -61,35 +63,49 @@ struct WorshipView: View {
                 if sounding {
                     Image(systemName: player.isPlaying ? "waveform" : "pause.fill")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.sanctuaryGold)
+                        .foregroundStyle(skin.accent)
                         .symbolEffect(.variableColor, isActive: player.isPlaying)
+                } else if skin.isTerminal {
+                    // A console does not own a music-note glyph. It owns
+                    // brackets, and a collection nobody is playing is an empty
+                    // pair of them. `fixedSize` because three monospaced
+                    // characters do not fit the slot a single dot was given,
+                    // and without it the brackets wrap one above the other.
+                    Text("[ ]")
+                        .font(Typeface.label(.caption2))
+                        .foregroundStyle(skin.faint)
+                        .fixedSize()
                 } else {
                     Image(systemName: "music.note.list")
                         .font(.footnote)
                         .foregroundStyle(.tertiary)
                 }
             }
-            .frame(width: 18)
+            .frame(width: skin.isTerminal ? 26 : 18)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(album.name)
                     .font(Typeface.display(.body))
-                    .foregroundStyle(sounding ? Color.sanctuaryGold : .primary)
+                    .foregroundStyle(sounding ? skin.accent : skin.ink)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(album.summary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(Typeface.label(.caption))
+                    .foregroundStyle(skin.dim)
             }
 
             Spacer(minLength: 10)
 
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+            if skin.isTerminal {
+                Text(">").font(Typeface.label(.footnote)).foregroundStyle(skin.accent)
+            } else {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
         }
         .padding(.vertical, 14)
-        .padding(.horizontal, 18)
+        .padding(.horizontal, skin.isTerminal ? 2 : 18)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(album.name), \(album.summary)")
@@ -100,38 +116,27 @@ struct WorshipView: View {
 /// One album's page: the whole of it, in the order it is sung.
 struct AlbumView: View {
     let album: Album
+    @Environment(\.skin) private var skin
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                masthead
+                Masthead(title: album.name, note: album.summary)
                 TrackList(tracks: album.tracks)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
-        .background(Color.sanctuaryGround)
+        .background(skin.ground)
         // The name is set as a masthead rather than left to the navigation bar,
         // which truncates anything as long as a monastery's. The bar keeps it
         // too, inline, for where the reader is once the masthead scrolls away.
-        .navigationTitle(album.name)
+        .pageTitle(album.name)
         .navigationBarTitleDisplayMode(.inline)
         .nowPlayingBar()
     }
 
-    private var masthead: some View {
-        VStack(spacing: 10) {
-            Text(album.name)
-                .font(Typeface.display(.largeTitle))
-                .multilineTextAlignment(.center)
-            GoldRule().padding(.top, 8)
-            MicroLabel(text: album.summary).padding(.top, 6)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 18)
-        .padding(.bottom, 20)
-    }
 }
 
 /// A list of recordings. Tapping one plays it with the rest of the list behind
@@ -140,6 +145,7 @@ struct AlbumView: View {
 struct TrackList: View {
     let tracks: [Track]
     @EnvironmentObject private var player: Player
+    @Environment(\.skin) private var skin
 
     var body: some View {
         VStack(spacing: 0) {
@@ -151,11 +157,11 @@ struct TrackList: View {
                 }
                 .buttonStyle(.plain)
                 if track.id != tracks.last?.id {
-                    Divider().padding(.leading, 18)
+                    Divider().padding(.leading, skin.isTerminal ? 0 : 18)
                 }
             }
         }
-        .card()
+        .panel()
     }
 
     private func row(_ track: Track) -> some View {
@@ -165,8 +171,10 @@ struct TrackList: View {
                 if sounding {
                     Image(systemName: player.isPlaying ? "waveform" : "pause.fill")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.sanctuaryGold)
+                        .foregroundStyle(skin.accent)
                         .symbolEffect(.variableColor, isActive: player.isPlaying)
+                } else if skin.isTerminal {
+                    Rectangle().fill(skin.faint).frame(width: 6, height: 6)
                 } else {
                     Circle().fill(.tertiary).frame(width: 7, height: 7)
                 }
@@ -175,31 +183,22 @@ struct TrackList: View {
 
             Text(track.title)
                 .font(Typeface.display(.body))
-                .foregroundStyle(sounding ? Color.sanctuaryGold : .primary)
+                .foregroundStyle(sounding ? skin.accent : skin.ink)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 10)
 
             Text(track.length)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .font(Typeface.label(.caption).monospacedDigit())
+                .foregroundStyle(skin.dim)
         }
         .padding(.vertical, 14)
-        .padding(.horizontal, 18)
+        .padding(.horizontal, skin.isTerminal ? 2 : 18)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(track.title), \(track.length)")
         .accessibilityHint(sounding && player.isPlaying ? "Pauses" : "Plays")
-    }
-}
-
-private extension View {
-    /// The one card shape both lists sit on.
-    func card() -> some View {
-        self
-            .background(Color.sanctuarySurface, in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).stroke(.separator, lineWidth: 1))
     }
 }
 
@@ -219,16 +218,45 @@ private struct NowPlayingBar: ViewModifier {
     }
 }
 
+/// How far through the track we are.
+///
+/// Sanctuary uses the system's own bar, because the system draws it well.
+/// Terminal draws the two rectangles itself: `ProgressView` is a rounded
+/// capsule with a soft track, and a rounded capsule is exactly what the
+/// console skin exists to not have.
+private struct Meter: View {
+    let value: Double
+    @Environment(\.skin) private var skin
+
+    var body: some View {
+        if skin.isTerminal {
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(skin.faint)
+                    Rectangle()
+                        .fill(skin.accent)
+                        .frame(width: geometry.size.width * min(max(value, 0), 1))
+                }
+            }
+            .frame(height: 2)
+            .accessibilityHidden(true)
+        } else {
+            ProgressView(value: value)
+                .progressViewStyle(.linear)
+                .tint(skin.accent)
+                .scaleEffect(x: 1, y: 0.6, anchor: .center)
+        }
+    }
+}
+
 /// The bar that sits above the tab bar while something is sounding.
 private struct NowPlaying: View {
     @EnvironmentObject private var player: Player
+    @Environment(\.skin) private var skin
 
     var body: some View {
         VStack(spacing: 0) {
-            ProgressView(value: player.progress)
-                .progressViewStyle(.linear)
-                .tint(Color.sanctuaryGold)
-                .scaleEffect(x: 1, y: 0.6, anchor: .center)
+            Meter(value: player.progress)
 
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -253,13 +281,33 @@ private struct NowPlaying: View {
                 }
                 .accessibilityLabel("Next")
             }
-            .tint(Color.sanctuaryGold)
+            .tint(skin.accent)
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
         }
-        .glassEffect(.regular.tint(Color.sanctuaryGold.opacity(0.12)),
-                     in: .rect(cornerRadius: 20))
-        .padding(.horizontal, 12)
-        .padding(.bottom, 6)
+        .modifier(NowPlayingSurface())
+        .padding(.horizontal, skin.isTerminal ? 0 : 12)
+        .padding(.bottom, skin.isTerminal ? 0 : 6)
+    }
+}
+
+/// What the sounding bar sits on.
+///
+/// Sanctuary floats it: a tinted glass pill above the tab bar. Terminal pins
+/// it to the full width with a rule over it, which is where a status line
+/// belongs — a floating rounded panel is the one shape a console never draws.
+private struct NowPlayingSurface: ViewModifier {
+    @Environment(\.skin) private var skin
+
+    func body(content: Content) -> some View {
+        if skin.isTerminal {
+            VStack(spacing: 0) {
+                Rule()
+                content.background(skin.ground)
+            }
+        } else {
+            content.glassEffect(.regular.tint(skin.accent.opacity(0.12)),
+                                in: .rect(cornerRadius: skin.corner))
+        }
     }
 }

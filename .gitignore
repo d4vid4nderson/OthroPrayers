@@ -20,6 +20,9 @@ ios/App/Pods/
 ios/Prayers.xcodeproj/
 ios/App/Info.plist
 
+# archives and exported builds
+ios/build/
+
 # credentials — never commit these. App Store Connect API keys belong in
 # ~/.appstoreconnect/private_keys/, where xcodebuild and altool look for them.
 *.p8

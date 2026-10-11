@@ -13,6 +13,7 @@ struct ReadingView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var settings: Settings
     @EnvironmentObject private var arrangements: Arrangements
+    @Environment(\.skin) private var skin
     @State private var showContents = false
     @State private var showArrange = false
 
@@ -42,7 +43,8 @@ struct ReadingView: View {
             ScrollView {
                 if let page {
                     VStack(spacing: 0) {
-                        masthead(page)
+                        Masthead(title: page.title,
+                                 note: isCustomised ? "Your arrangement" : nil)
                         if drawn.count > 1 { contents(proxy: proxy) }
 
                         ForEach(library.preamble(of: slug), id: \.stableID) { block in
@@ -69,8 +71,8 @@ struct ReadingView: View {
             }
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
-        .background(Color.sanctuaryGround)
-        .navigationTitle(page?.title ?? "")
+        .background(skin.ground)
+        .pageTitle(page?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
         // iOS 27. A prayer book should not shove the previous page sideways
         // out of the way; it should dissolve into the next one.
@@ -93,24 +95,9 @@ struct ReadingView: View {
             NavigationStack {
                 ArrangeView(slug: slug, title: page?.title ?? "")
             }
+            .skinned(skin)
         }
         .onAppear { settings.lastRead = slug }
-    }
-
-    private func masthead(_ page: Page) -> some View {
-        VStack(spacing: 10) {
-            Text(page.title)
-                .font(Typeface.display(.largeTitle))
-                .multilineTextAlignment(.center)
-            GoldRule().padding(.top, 8)
-            if isCustomised {
-                MicroLabel(text: "Your arrangement")
-                    .padding(.top, 6)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 18)
-        .padding(.bottom, 20)
     }
 
     /// One quiet line, closed by default. DisclosureGroup rather than a custom
@@ -127,7 +114,7 @@ struct ReadingView: View {
                     } label: {
                         Text(item.unit.title)
                             .font(Typeface.prayer(.callout))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(skin.dim)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 11)
                             .contentShape(.rect)
@@ -162,35 +149,48 @@ struct ReadingView: View {
         }
     }
 
-    private enum Direction { case backward, forward }
+    enum Direction { case backward, forward }
 
     private func turn(_ section: BookSection, direction: Direction) -> some View {
         NavigationLink(value: section.slug) {
             HStack(spacing: 9) {
-                if direction == .backward {
-                    Image(systemName: "chevron.left").font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
+                if direction == .backward { Arrow(.backward) }
                 VStack(alignment: direction == .backward ? .leading : .trailing, spacing: 1) {
                     MicroLabel(text: direction == .backward ? "Previous" : "Next")
                     Text(section.title)
                         .font(Typeface.display(.callout))
                         .lineLimit(1)
                 }
-                if direction == .forward {
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
+                if direction == .forward { Arrow(.forward) }
             }
             .frame(maxWidth: .infinity,
                    alignment: direction == .backward ? .leading : .trailing)
             .padding(.vertical, 12)
             .padding(.horizontal, 16)
-            // pills, never squares
-            .background(Color.sanctuarySurface, in: Capsule())
-            .overlay(Capsule().stroke(.separator, lineWidth: 1))
-            .contentShape(Capsule())
+            // Pills in Sanctuary, boxes in Terminal — the skin owns the shape.
+            .pill()
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The page-turn arrow. Drawn in Sanctuary; typed in Terminal, where a glyph
+/// off the keyboard is the only kind of arrow there is.
+private struct Arrow: View {
+    let direction: ReadingView.Direction
+    @Environment(\.skin) private var skin
+
+    init(_ direction: ReadingView.Direction) { self.direction = direction }
+
+    var body: some View {
+        if skin.isTerminal {
+            Text(direction == .backward ? "<" : ">")
+                .font(Typeface.label(.footnote))
+                .foregroundStyle(skin.accent)
+        } else {
+            Image(systemName: direction == .backward ? "chevron.left" : "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
     }
 }

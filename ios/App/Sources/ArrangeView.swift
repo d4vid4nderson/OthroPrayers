@@ -11,6 +11,7 @@ struct ArrangeView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var arrangements: Arrangements
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.skin) private var skin
 
     @State private var working: [ArrangedPrayer] = []
     @State private var showPalette = false
@@ -24,6 +25,7 @@ struct ArrangeView: View {
                 }
                 .onMove { working.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { working.remove(atOffsets: $0) }
+                .consoleRow()
             } header: {
                 Text("In this office")
             } footer: {
@@ -45,8 +47,10 @@ struct ArrangeView: View {
                     }
                 }
             }
+            .consoleRow()
         }
         .environment(\.editMode, .constant(.active))
+        .consoleList()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -65,6 +69,7 @@ struct ArrangeView: View {
             NavigationStack {
                 PaletteView { unit in working.append(ArrangedPrayer(unit)) }
             }
+            .skinned(skin)
         }
         .task {
             // Seed from the saved arrangement, or from the printed office the
@@ -84,8 +89,8 @@ struct ArrangeView: View {
                     .font(Typeface.display(.body))
                 if unit.pageSlug != slug, let from = library.page(unit.pageSlug)?.title {
                     Text(from)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(Typeface.label(.caption))
+                        .foregroundStyle(skin.dim)
                 }
             }
             .padding(.vertical, 2)
@@ -96,8 +101,8 @@ struct ArrangeView: View {
         } else {
             // The content was regenerated and this heading is gone.
             Label("No longer in this edition", systemImage: "exclamationmark.triangle")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(Typeface.label(.caption))
+                .foregroundStyle(skin.dim)
         }
     }
 }
@@ -109,6 +114,7 @@ struct PaletteView: View {
 
     @EnvironmentObject private var library: Library
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.skin) private var skin
     @State private var search = ""
 
     private var groups: [(section: BookSection, units: [PrayerUnit])] {
@@ -134,17 +140,25 @@ struct PaletteView: View {
                             HStack {
                                 Text(unit.title)
                                     .font(Typeface.display(.body))
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(skin.ink)
                                 Spacer(minLength: 8)
-                                Image(systemName: "plus")
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(Color.sanctuaryGold)
+                                if skin.isTerminal {
+                                    Text("[+]")
+                                        .font(Typeface.label(.footnote))
+                                        .foregroundStyle(skin.accent)
+                                } else {
+                                    Image(systemName: "plus")
+                                        .font(.footnote.weight(.semibold))
+                                        .foregroundStyle(skin.accent)
+                                }
                             }
                         }
                     }
+                    .consoleRow()
                 }
             }
         }
+        .consoleList()
         .searchable(text: $search, prompt: "Search prayers")
         .navigationTitle("Add a prayer")
         .navigationBarTitleDisplayMode(.inline)

@@ -57,6 +57,63 @@ One place is marked for you to upgrade on the Mac: the hero card on Today uses
 without a compiler. There is a comment in `TodayView.swift` showing the
 `.glassEffect(…)` form to try once it builds.
 
+## The two themes
+
+The app carries two finished designs, chosen in **Settings › Theme**:
+
+- **Sanctuary** — the app as drawn. Serif on a near-black ground, one warm
+  gold, Liquid Glass where the system will draw it.
+- **Terminal** — the same book re-set as a console. Monospaced throughout,
+  black, amber for anything you can touch, rules where Sanctuary has cards and
+  rectangles where it has capsules. It is the Terminal Weather look, from the
+  same palette values.
+
+This is a choice between two systems, not a colour picker: every token lives in
+`App/Sources/Skin.swift` and is read from the environment as `\.skin`, so a
+view that names a colour or a corner radius directly has stepped around the
+seam and will be wrong in one of the two. `Design.swift` holds the primitives
+that know about both — `Masthead`, `PromptLine`, `ActionButton`, `panel()`,
+`pill()`, `consoleList()`, `pageTitle()`.
+
+**The home screen icon follows the theme.** Terminal brings its own, drawn by
+`generate_terminal_icon.py` into `AppIcon-Terminal.appiconset` and switched at
+runtime with `setAlternateIconName`. Two build settings ship it —
+`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` and
+`ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS` — and dropping either one
+fails silently, which is what `ThemeUITests.testTheIconFollowsTheTheme` is
+there to catch. iOS raises its own "You have changed the icon" alert on every
+change and there is no public way to silence it.
+
+```sh
+python3 generate_terminal_icon.py     # needs Pillow
+```
+
+## The widgets
+
+Two, in the `PrayersWidgets` extension:
+
+- **Prayer** — small, medium and large home screen tiles. A prayer from the
+  book, a different one every hour.
+- **Prayer Line** — the same prayer on the Lock Screen, rectangular or inline.
+
+Both are Terminal on either theme. A tile sits among everybody else's tiles and
+has to be legible from four feet away; Sanctuary's glass and its gold both
+depend on being the only lit thing on the screen, which on a home screen they
+never are.
+
+The prayer is **deterministic, not random**: `PrayerPool` seeds a shuffle on
+the day and indexes it by the hour, so every time WidgetKit asks — on a reload,
+after a reboot, when the tile is added to a second home screen — it gets the
+same answer for the same hour, and the order is different tomorrow. The pool is
+the book's prayers minus its lists (the duties, the fasting norms, the Mass
+essay), filtered by length to what each tile can actually hold.
+
+The extension compiles `Skin.swift` and `Model.swift` from the app rather than
+going through a framework: the amber has to be defined exactly once, and the
+content types have to describe `content.json` exactly once. Tapping a tile
+opens that prayer through the `prayers://page/<slug>` deep link; the large
+tile's foot is its own link to the office due now.
+
 ## What the native version gains over the WebView
 
 - **Real Dynamic Type.** Every size is a semantic text style, so the app follows
@@ -81,13 +138,32 @@ Already handled in the project:
 
 What you still have to do:
 
-1. Create the app record in App Store Connect with bundle ID
-   `com.orthoprayers.western` (change it in `project.yml` if you want another).
-2. **Product › Archive**, then **Distribute App › TestFlight**.
+1. The app record exists in App Store Connect as **Orthodox - Western Rite**,
+   bundle ID `com.orthoprayers.western`. The widgets sign as
+   `com.orthoprayers.western.widgets`; automatic signing creates that App ID on
+   the first archive.
+2. `./ios/archive.sh --upload`, or **Product › Archive** in Xcode.
 3. Internal testers (your own team, up to 100) need no review. **External
    testers require Beta App Review**, which is lighter than full App Store
    review but is still a review — and a prayer book that is entirely offline
    content is a much easier case to make than a thin web wrapper.
+
+### Making a build
+
+```sh
+./ios/archive.sh              # archive and export
+./ios/archive.sh --upload     # and upload to App Store Connect
+```
+
+It bumps `CURRENT_PROJECT_VERSION` for you, because App Store Connect rejects a
+build number it has already seen. Upload needs an App Store Connect API key —
+put the two identifiers in `ios/asc.env` (gitignored) and the `.p8` itself in
+`~/.appstoreconnect/private_keys/`:
+
+```
+ASC_ISSUER_ID=...
+ASC_KEY_ID=...
+```
 
 ### The one thing worth fixing first
 
@@ -102,8 +178,6 @@ python3 generate_icons.py --ios
 
 ## Still to do
 
-- **Widgets** — today's office on the Lock Screen or Home Screen. Real Swift
-  work, not a plugin.
 - **The Capacitor app is still here** (`ios/www`, `capacitor.config.json`,
   `package.json`). It still works, and is the fallback until this one builds.
   Delete it once you are happy.

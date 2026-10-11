@@ -9,6 +9,8 @@ struct PrayersApp: App {
     /// Where a cross-reference inside a prayer sends the reader.
     @State private var deepLink: String?
 
+    private var skin: Skin { .of(settings.skin) }
+
     var body: some Scene {
         WindowGroup {
             RootView(deepLink: $deepLink)
@@ -16,10 +18,12 @@ struct PrayersApp: App {
                 .environmentObject(settings)
                 .environmentObject(arrangements)
                 .environmentObject(player)
-                // Sanctuary is dark by construction, not by preference.
+                // Both skins are dark by construction, not by preference.
                 .preferredColorScheme(.dark)
-                // the single accent: the system tints every stock control with it
-                .tint(.sanctuaryGold)
+                // The skin is injected here, at the root, and read everywhere
+                // below. Applying it further down would leave the tab bar and
+                // anything presented over it wearing the other one.
+                .skinned(skin)
                 .onOpenURL { url in
                     guard url.scheme == "prayers", url.host == "page" else { return }
                     deepLink = url.lastPathComponent
@@ -31,6 +35,7 @@ struct PrayersApp: App {
 struct RootView: View {
     @Binding var deepLink: String?
     @EnvironmentObject private var library: Library
+    @Environment(\.skin) private var skin
     @State private var pane = Pane.prayers
 
     /// Named `Pane` rather than `Tab`: SwiftUI's own `Tab` builder is used
@@ -59,7 +64,11 @@ struct RootView: View {
         // and returns on the way back up: more page, and no gesture to learn.
         .tabBarMinimizeBehavior(.onScrollDown)
         .sheet(item: linkedPage) { linked in
+            // The sheet is a new presentation context, so it is re-skinned
+            // rather than trusted to inherit: a cross-reference opened from a
+            // Terminal page must not arrive wearing gold.
             NavigationStack { ReadingView(slug: linked.slug) }
+                .skinned(skin)
         }
     }
 
