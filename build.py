@@ -2965,7 +2965,12 @@ _pb_page("pb-general",
     'peace to this grieving family. For You are the resurrection, the life, and the repose of '
     'this departed infant, (N.), Christ our God, and to You we offer glory, with Your eternal '
     'Father who is without beginning and Your all-holy, good, and life-creating Spirit, now and '
-    'forever and to the ages of ages.</p>')
+    'forever and to the ages of ages.</p>',
+    # Also not from the booklet: supplied by the reader, word for word.
+    '<h2 class="subhead">Prayer to St. Moses the Black</h2>',
+    '<p>Holy Father, Moses the Black, who conquered pride through repentance and became a vessel '
+    'of Christ&rsquo;s humility, pray for me that I may see my own sin, judge no one, and grow in '
+    'love for Christ. Amen.</p>')
 
 
 def prayerbook_hub():
