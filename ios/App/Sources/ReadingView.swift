@@ -14,6 +14,9 @@ struct ReadingView: View {
     @Environment(\.design) var design
     private var palette: Palette { design.palette }
     let slug: String
+    /// A `PrayerUnit.id` to open at, for a reader who arrived from a tile
+    /// quoting one prayer on a page that prints a dozen.
+    var anchor: String?
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var settings: Settings
     @EnvironmentObject private var arrangements: Arrangements
@@ -77,6 +80,13 @@ struct ReadingView: View {
                         .padding(.top, 80)
                 }
             }
+            .task(id: anchor) {
+                // One beat before jumping: `task` runs before the ScrollView
+                // has laid its content out, and `scrollTo` on an id that has
+                // not been measured yet is silently a no-op.
+                try? await Task.sleep(for: .milliseconds(120))
+                open(at: anchor, with: proxy)
+            }
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .background(palette.ground)
@@ -108,6 +118,19 @@ struct ReadingView: View {
             }
         }
         .onAppear { settings.lastRead = slug }
+    }
+
+    /// Opens the page on one prayer rather than at its head.
+    ///
+    /// Matched on the unit rather than the drawn slot, because an arrangement
+    /// identifies its slots by UUID. A reader who has arranged the office
+    /// lands on their first copy of it. No animation: the page should look as
+    /// though it opened there.
+    private func open(at anchor: String?, with proxy: ScrollViewProxy) {
+        guard let anchor,
+              let target = drawn.first(where: { $0.unit.id == anchor })?.id
+        else { return }
+        proxy.scrollTo(target, anchor: .top)
     }
 
     private func masthead(_ page: Page) -> some View {

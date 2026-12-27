@@ -6,8 +6,9 @@ struct PrayersApp: App {
     @StateObject private var settings = Settings.shared
     @StateObject private var arrangements = Arrangements.shared
     @StateObject private var player = Player.shared
-    /// Where a cross-reference inside a prayer sends the reader.
-    @State private var deepLink: String?
+    /// Where a cross-reference inside a prayer, or a tap on a tile, sends the
+    /// reader.
+    @State private var deepLink: LinkedPage?
 
     /// Read from the observed `settings`, so this whole body re-runs when the
     /// theme, the phosphor or the font changes — which is what pushes a new
@@ -56,14 +57,14 @@ struct PrayersApp: App {
                 .foregroundStyle(design.palette.ink)
                 .onOpenURL { url in
                     guard url.scheme == "prayers", url.host == "page" else { return }
-                    deepLink = url.lastPathComponent
+                    deepLink = LinkedPage(url: url)
                 }
         }
     }
 }
 
 struct RootView: View {
-    @Binding var deepLink: String?
+    @Binding var deepLink: LinkedPage?
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var settings: Settings
     @Environment(\.scenePhase) private var phase
@@ -115,14 +116,20 @@ struct RootView: View {
         // comes forward, which is when a change made in Settings.app lands.
         .onAppear { settings.noteAppearance(dark: Appearance.systemIsDark) }
         .onChange(of: phase) { _, new in
-            if new == .active { settings.noteAppearance(dark: Appearance.systemIsDark) }
+            if new == .active {
+                settings.noteAppearance(dark: Appearance.systemIsDark)
+                // The tiles can be wrong without this process having done
+                // anything, most obviously just after an update. A no-op
+                // when they already agree.
+                settings.refreshTiles()
+            }
         }
-        .sheet(item: linkedPage) { linked in
+        .sheet(item: $deepLink) { linked in
             // Its own stack, so it needs its own destination: without one a
             // cross-reference followed from inside a linked page, or its
             // previous/next, simply did nothing.
             NavigationStack {
-                ReadingView(slug: linked.slug).appDestination()
+                ReadingView(slug: linked.slug, anchor: linked.anchor).appDestination()
             }
         }
     }
@@ -135,11 +142,6 @@ struct RootView: View {
             ContentUnavailableView("Not in this build", systemImage: "book.closed")
                 .navigationTitle(fallback)
         }
-    }
-
-    private var linkedPage: Binding<LinkedPage?> {
-        Binding(get: { deepLink.map(LinkedPage.init) },
-                set: { deepLink = $0?.slug })
     }
 }
 
@@ -178,9 +180,30 @@ struct BookRoute: View {
     }
 }
 
-struct LinkedPage: Identifiable {
+/// A page the reader was sent to, and optionally the prayer on it.
+struct LinkedPage: Identifiable, Hashable {
     let slug: String
-    var id: String { slug }
+    /// A `PrayerUnit.id`, or nothing to open at the top.
+    var anchor: String?
+
+    /// Carries the anchor as well as the page: keyed on the slug alone, a
+    /// second tile quoting the same page would not look like a new item to
+    /// `.sheet(item:)`, and the sheet would stay where it was.
+    var id: String { "\(slug)#\(anchor ?? "")" }
+
+    init(slug: String, anchor: String? = nil) {
+        self.slug = slug
+        self.anchor = anchor
+    }
+
+    /// `prayers://page/<slug>`, optionally `?at=<percent-encoded unit id>`.
+    init?(url: URL) {
+        let slug = url.lastPathComponent
+        guard !slug.isEmpty, slug != "/" else { return nil }
+        let at = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "at" }?.value
+        self.init(slug: slug, anchor: at)
+    }
 }
 
 

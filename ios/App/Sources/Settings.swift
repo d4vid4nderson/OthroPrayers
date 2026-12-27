@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 /// The app's preferences. Few, on purpose — but the style is one of them: the
 /// app carries several, and which one a reader wants is theirs to say — as
@@ -12,7 +13,9 @@ import SwiftUI
 final class Settings: ObservableObject {
     static let shared = Settings()
 
-    @Published var theme: Theme { didSet { store.set(theme.rawValue, forKey: Key.theme) } }
+    @Published var theme: Theme {
+        didSet { store.set(theme.rawValue, forKey: Key.theme); refreshTiles() }
+    }
 
     /// Whether the app takes its light or dark from the phone.
     ///
@@ -21,7 +24,7 @@ final class Settings: ObservableObject {
     /// phone was never consulted. On by default, which is what most people
     /// expect of an app they did not configure.
     @Published var followSystemAppearance: Bool {
-        didSet { store.set(followSystemAppearance, forKey: Key.followAppearance) }
+        didSet { store.set(followSystemAppearance, forKey: Key.followAppearance); refreshTiles() }
     }
 
     /// Which phosphor the Terminal theme glows in.
@@ -31,10 +34,10 @@ final class Settings: ObservableObject {
 
     /// Which theme to use in each appearance while following the phone.
     @Published var lightTheme: Theme {
-        didSet { store.set(lightTheme.rawValue, forKey: Key.lightTheme) }
+        didSet { store.set(lightTheme.rawValue, forKey: Key.lightTheme); refreshTiles() }
     }
     @Published var darkTheme: Theme {
-        didSet { store.set(darkTheme.rawValue, forKey: Key.darkTheme) }
+        didSet { store.set(darkTheme.rawValue, forKey: Key.darkTheme); refreshTiles() }
     }
 
     /// The phone's current appearance, pushed in from the view tree, which is
@@ -47,6 +50,19 @@ final class Settings: ObservableObject {
 
     func noteAppearance(dark: Bool) {
         if dark != systemIsDark { systemIsDark = dark }
+    }
+
+    /// Hands the look across to the widget extension, and repaints the tiles
+    /// if it actually moved.
+    ///
+    /// The tiles have two designs where the app has seven themes, so what
+    /// crosses is which family the drawn theme belongs to: a console theme
+    /// sets the tiles as Terminal, every other one as Sanctuary. The write is
+    /// a no-op when the group already agrees, so the reload, which costs
+    /// WidgetKit budget, only fires when it is wrong.
+    func refreshTiles() {
+        let kind: Skin.Kind = effectiveTheme.isConsole ? .terminal : .sanctuary
+        if SkinStore.write(kind) { WidgetCenter.shared.reloadAllTimelines() }
     }
 
     /// Which tab is open.

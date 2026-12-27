@@ -196,8 +196,13 @@ the website; they are harmless and uncommitted.
 
 ## Still to do
 
-- **Widgets** — today's office on the Lock Screen or Home Screen. Real Swift
-  work, not a plugin.
+- **Widgets** are in `ios/Widgets`: a home screen tile and a Lock Screen line.
+  They have two designs where the app has seven themes, so a console theme
+  sets them as Terminal and every other theme as Sanctuary. The app hands that
+  across on the App Group `group.com.orthoprayers.western`
+  (`SkinStore` in `Skin.swift`), and only when it runs. A tap opens
+  `prayers://page/<slug>?at=<unit>`, the prayer and not merely its page. The
+  extension needs its own provisioning profile, `com.orthoprayers.western.widgets`.
 
 The Capacitor fallback (`ios/www`, `capacitor.config.json`, `package.json`) is
 gone, along with the website it wrapped. This app is the only one now.
