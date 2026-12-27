@@ -32,7 +32,7 @@ final class Settings: ObservableObject {
         didSet {
             store.set(skin.rawValue, forKey: Key.skin)
             AppIcon.follow(skin)
-            publish()
+            refreshTiles()
         }
     }
 
@@ -53,12 +53,20 @@ final class Settings: ObservableObject {
         // A reader who chose Terminal before the widgets existed has it only
         // in this app's own defaults, so the first launch after an update is
         // where the tiles are told. After that `didSet` carries it.
-        publish()
+        refreshTiles()
     }
 
     /// Hands the skin across to the widget extension, and repaints the tiles
     /// if it actually moved.
-    private func publish() {
+    ///
+    /// Called on every foreground as well as on every change, because the
+    /// tiles can be wrong without anything in this process having happened:
+    /// a reader who updates the app and does not open it has a widget
+    /// extension running new code against a group nobody has written to yet,
+    /// and it will honestly draw the default until somebody tells it
+    /// otherwise. The write is a no-op when the group already agrees, so the
+    /// reload — which costs WidgetKit budget — only fires when it is wrong.
+    func refreshTiles() {
         if SkinStore.write(skin) { WidgetCenter.shared.reloadAllTimelines() }
     }
 }

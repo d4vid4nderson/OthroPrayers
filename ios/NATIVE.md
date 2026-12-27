@@ -117,6 +117,16 @@ book in a way an index into the pool would not. A tile set to a prayer a later
 edition has stopped printing falls back to the rotation rather than going
 blank.
 
+The same sheet carries **Style**: *Match the app* (the default), *Sanctuary*
+or *Terminal*. Matching is the right default and is not sufficient on its own
+— see below — so the two skins are offered outright as well, and a tile pinned
+to Terminal stays Terminal whatever the app is set to.
+
+Note that none of this is reachable from the **add-widget gallery**: that
+screen is a preview, and its three dots are the three sizes. A widget is
+configured after it is placed, by long-pressing it and choosing *Edit
+Widget*.
+
 ### Which prayer
 
 **Deterministic, not random.** `PrayerPool` seeds a shuffle on the day and
@@ -130,26 +140,69 @@ right in a book and would have made it three times as likely to come up here.
 
 ### Which skin
 
-The tiles follow the app. `Settings` writes the theme to an App Group
-(`group.com.orthoprayers.western`, `SkinStore` in `Skin.swift`) and wakes the
-timelines; a tile reads it when it draws rather than carrying it in the
-timeline entry, because a theme is not a fact about an hour of the day. If the
-group ever failed to provision, the tiles would quietly draw Sanctuary — which
-is the right way round for a failure nobody sees.
+Unless the tile says otherwise, the tiles follow the app. `Settings` writes the
+theme to an App Group (`group.com.orthoprayers.western`, `SkinStore` in
+`Skin.swift`) and wakes the timelines; a tile reads it when it draws rather
+than carrying it in the timeline entry, because a theme is not a fact about an
+hour of the day. If the group ever failed to provision, the tiles would quietly
+draw Sanctuary — which is the right way round for a failure nobody sees.
+
+That mechanism has one honest hole: **it depends on the app having run.** A
+reader who installs an update and does not open the book has a widget
+extension running new code against a group nobody has written to yet, and it
+will draw the default until something tells it otherwise. So `Settings`
+re-publishes on every foreground, not only when the theme changes — the write
+is a no-op when the group already agrees, so the reload only costs WidgetKit
+budget when it is actually wrong — and the Style option above exists so a
+reader who can see the tile is wrong can simply say so.
 
 Each skin gets the half of its own page design that survives at tile scale:
 Terminal keeps the prompt line, the rules and the amber; Sanctuary keeps the
-gold ornament, the serif and the quiet. Terminal's tile is **not** painted the
-app's pure black but `#0E0E0E`, the same value the Terminal Weather and
-calendar tiles use — iOS draws a specular rim along the top and bottom edge of
-every widget and nothing turns it off, and against pure black that rim is a lit
-outline floating in a void. Two terminal widgets stacked on one home screen
-also have to be the same black, or the newer one reads as a rendering fault.
+gold ornament, the serif and the quiet.
+
+Terminal's tile is **not** painted the app's pure black but `#0E0E0E`, and in
+light mode it goes white: `Skin.terminalLight` is `TerminalPalette`'s light
+values to the component, burnt amber (`#A85C00`) included, because #FFB000 on
+white is 1.8:1. Two reasons. iOS draws a specular rim along the top and bottom
+edge of every widget and nothing turns it off, and against pure black that rim
+is a lit outline floating in a void. And the other terminal tiles on that home
+screen — the weather, the calendar — invert with the system, so a black card in
+a row of white ones is not a tile that kept its nerve, it is a tile that failed
+to load.
+
+The app does not do this. It pins itself dark in its Info.plist and stays
+there: a prayer book is a room of its own, and one opened before light and
+after it is not improved by going white at noon. A tile is the opposite case,
+because it is a guest on somebody else's screen. Sanctuary has no light value
+at all and is not missing one — gold on near-black is the whole design, and
+the inverse would be a different design system rather than the same one in
+another colourway.
 
 The extension compiles `Skin.swift` and `Model.swift` from the app rather than
 going through a framework: the amber has to be defined exactly once, and the
-content types have to describe `content.json` exactly once. Tapping a tile
-opens through the `prayers://page/<slug>` deep link.
+content types have to describe `content.json` exactly once.
+
+### Where a tap goes
+
+`prayers://page/<slug>?at=<unit>` — the page, and the prayer on it. The slug
+alone is not enough and shipping it alone was a bug: a dozen prayers are
+printed on General Prayers, so a tile showing the Jesus Prayer opened at the
+top of a long page with no sign of the prayer the reader had just been looking
+at. `at` is the app's own `PrayerUnit.id` (`pb-general#j5`), which `ReadingView`
+scrolls to — the same id its Contents list uses, and the same one an
+arrangement keys on, so a reader who has rearranged the office lands on their
+own copy.
+
+Two things to know if you touch this:
+
+- The anchor is built from the generator's jump target, which is renumbered by
+  the next content build. That is fine for a link followed now and wrong for a
+  choice stored for months, which is why `TilePrayer.id` — what the Edit Widget
+  sheet stores — stays keyed on the title instead.
+- The value is percent-encoded against `.alphanumerics` rather than through
+  `URLComponents`. A heading can carry an ampersand ("Kyrie & the Lord's
+  Prayer") and `URLComponents` leaves `&` alone in a query value because it is
+  legal there, which silently ends the parameter early.
 
 Type is set in **points** here, not text styles: WidgetKit hands out a
 rectangle of a fixed size, and a prayer at the accessibility sizes would be

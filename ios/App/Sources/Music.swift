@@ -76,6 +76,7 @@ final class Player: NSObject, ObservableObject {
         super.init()
         configureSession()
         configureRemoteCommands()
+        observeInterruptions()
     }
 
     // MARK: - Transport
@@ -101,6 +102,7 @@ final class Player: NSObject, ObservableObject {
             audio.pause()
             isPlaying = false
         } else {
+            activateSession()
             audio.play()
             isPlaying = true
         }
@@ -133,6 +135,7 @@ final class Player: NSObject, ObservableObject {
         progress = 0
         ticker?.invalidate()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        releaseSession()
     }
 
     // MARK: - Machinery
@@ -144,6 +147,7 @@ final class Player: NSObject, ObservableObject {
             return
         }
         audio?.stop()
+        activateSession()
         player.delegate = self
         player.prepareToPlay()
         player.play()
@@ -183,10 +187,56 @@ final class Player: NSObject, ObservableObject {
         progress = audio.currentTime / audio.duration
     }
 
+    // MARK: - The audio session
+    //
+    // Which is shared with every other app on the phone, and so is borrowed
+    // rather than held. `.playback` is not a mixing category: activating it
+    // silences whoever else is sounding. That is right when someone asks for
+    // a chant and wrong at every other moment, so the session is claimed in
+    // `start`, not at launch — opening the app to read Compline should leave
+    // the music they already had on alone.
+
     private func configureSession() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default)
-        try? session.setActive(true)
+        // The category describes what we would do with the session if we had
+        // it; it takes nothing from anyone until the session is activated.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+    }
+
+    private func activateSession() {
+        try? AVAudioSession.sharedInstance().setActive(true)
+    }
+
+    /// Handed back when the shelf falls silent, telling whoever we interrupted
+    /// that they may carry on — without which they stay stopped and have to be
+    /// started again by hand.
+    private func releaseSession() {
+        try? AVAudioSession.sharedInstance()
+            .setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// The other side of the same bargain: another app can take the session
+    /// from us, and when it does the recording stops whether we noticed or
+    /// not. Noticing keeps the bar honest instead of showing a pause button
+    /// over silence. Resuming afterwards is left to the reader, who by then
+    /// is listening to something else on purpose.
+    private func observeInterruptions() {
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .began
+            else { return }
+            Task { @MainActor in self?.interrupted() }
+        }
+    }
+
+    private func interrupted() {
+        guard isPlaying else { return }
+        audio?.pause()
+        isPlaying = false
+        updateNowPlaying()
     }
 
     private func configureRemoteCommands() {

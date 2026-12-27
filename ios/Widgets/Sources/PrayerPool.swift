@@ -16,6 +16,14 @@ struct TilePrayer: Hashable, Identifiable {
     /// The page it came from — the footer line, and where tapping goes.
     let source: String
     let slug: String
+    /// Where on that page. The app's own `PrayerUnit.id`, so a tap can land on
+    /// the prayer rather than at the top of the page that prints it.
+    ///
+    /// Kept apart from `id` on purpose. This is built from the generator's
+    /// jump target — `j12` and the like — which is stable within a build and
+    /// renumbered by the next one, so it is the right key for a link that is
+    /// followed now and the wrong key for a choice stored for months.
+    let unit: String
 
     /// What a configured tile stores when the reader picks this one.
     ///
@@ -129,7 +137,8 @@ enum PrayerPool {
         guard length.contains(text.count) else { return nil }
 
         return TilePrayer(title: head.plain, text: text,
-                          source: page.title, slug: page.slug)
+                          source: page.title, slug: page.slug,
+                          unit: "\(page.slug)#\(head.stableID)")
     }
 
     /// The prayer for one slot of one day.

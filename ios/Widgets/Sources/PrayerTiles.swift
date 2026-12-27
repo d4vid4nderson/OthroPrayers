@@ -89,22 +89,30 @@ private struct OpaqueSurface: View {
     }
 }
 
-/// Wraps a tile in the skin the app is wearing.
+/// Wraps a tile in the skin the app is wearing, in the appearance the phone
+/// is in.
 ///
 /// The skin is read here rather than carried in the timeline entry, because a
 /// theme is not a fact about an hour of the day: the entries are a calendar,
 /// and baking a colour into twenty-four of them would mean a reader who
 /// changed theme kept yesterday's until tomorrow. `Settings` wakes the tiles
-/// when it moves; this reads whatever is current when they redraw.
+/// when it moves; this reads whatever is current when they redraw. The
+/// appearance has the same shape of answer and the system supplies it, so it
+/// is read in the same breath.
 ///
 /// The skin is injected below this view, so anything reading `\.skin` has to
 /// be a child view struct rather than inline content — the same trap
 /// `skinned()` documents in the app.
 struct PrayerTile<Content: View>: View {
+    /// What the reader asked for in the Edit Widget sheet. `.app` is the
+    /// default and means "whatever the book is wearing"; the other two are
+    /// the reader overruling that.
+    var style: TileStyle = .app
+    @Environment(\.colorScheme) private var scheme
     @ViewBuilder var content: Content
 
     var body: some View {
-        let skin = SkinStore.current
+        let skin = Skin.of(style.kind(whenMatching: SkinStore.kind), in: scheme)
         ZStack {
             OpaqueSurface(colour: skin.tileGround)
             content

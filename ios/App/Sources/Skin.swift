@@ -131,8 +131,47 @@ struct Skin: Sendable {
         corner: 0,
         tracking: 1.2)
 
-    static func of(_ kind: Kind) -> Skin {
-        kind == .terminal ? .terminal : .sanctuary
+    /// Terminal, inverted.
+    ///
+    /// Only the tiles ever wear this. The app pins itself dark in its
+    /// Info.plist and stays there — a prayer book is a room of its own, and
+    /// one opened before light and after it is not improved by going white at
+    /// noon. A tile is the opposite case: it sits on somebody's home screen
+    /// among everybody else's tiles, and the other terminal tiles up there —
+    /// the weather, the calendar — invert with the system. A black card in a
+    /// row of white ones is not a tile that kept its nerve, it is a tile that
+    /// failed to load.
+    ///
+    /// The values are `TerminalPalette.light`'s, to the component. The amber
+    /// is the one thing that cannot simply carry over: #FFB000 on white is
+    /// 1.8:1, so light mode gets its own burnt value rather than the same
+    /// colour at a different opacity.
+    static let terminalLight = Skin(
+        kind: .terminal,
+        ground: .white,
+        tileGround: .white,
+        surface: .white,
+        accent: Color(red: 0.659, green: 0.361, blue: 0.0),
+        onAccent: .white,
+        ink: .black,
+        dim: Color(white: 0).opacity(0.46),
+        faint: Color(white: 0).opacity(0.16),
+        corner: 0,
+        tracking: 1.2)
+
+    /// The skin for a kind, in an appearance.
+    ///
+    /// Dark unless asked otherwise, because the app is dark by construction
+    /// and only the tiles have a scheme worth reading. Sanctuary has no light
+    /// value at all and is not missing one: gold on near-black is the whole
+    /// design, and the inverse of it would be a different design system
+    /// rather than the same one in another colourway.
+    static func of(_ kind: Kind, in scheme: ColorScheme = .dark) -> Skin {
+        switch (kind, scheme) {
+        case (.terminal, .light): .terminalLight
+        case (.terminal, _): .terminal
+        default: .sanctuary
+        }
     }
 }
 
@@ -181,8 +220,11 @@ enum SkinStore {
 
     /// Sanctuary until the app says otherwise, which is also what a reader who
     /// has never opened Settings is looking at.
-    static var current: Skin {
-        .of(shared?.string(forKey: key).flatMap(Skin.Kind.init) ?? .sanctuary)
+    ///
+    /// The kind, not the palette: which of the two the book is wearing is the
+    /// app's business, and which appearance to wear it in is the tile's.
+    static var kind: Skin.Kind {
+        shared?.string(forKey: key).flatMap(Skin.Kind.init) ?? .sanctuary
     }
 
     /// Returns whether this moved anything, so the caller can decide whether

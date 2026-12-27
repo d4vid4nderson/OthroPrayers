@@ -6,8 +6,10 @@ struct PrayersApp: App {
     @StateObject private var settings = Settings.shared
     @StateObject private var arrangements = Arrangements.shared
     @StateObject private var player = Player.shared
-    /// Where a cross-reference inside a prayer sends the reader.
-    @State private var deepLink: String?
+    /// Where a cross-reference inside a prayer, or a tap on a tile, sends the
+    /// reader.
+    @State private var deepLink: LinkedPage?
+    @Environment(\.scenePhase) private var phase
 
     private var skin: Skin { .of(settings.skin) }
 
@@ -26,14 +28,22 @@ struct PrayersApp: App {
                 .skinned(skin)
                 .onOpenURL { url in
                     guard url.scheme == "prayers", url.host == "page" else { return }
-                    deepLink = url.lastPathComponent
+                    deepLink = LinkedPage(url: url)
+                }
+                // The tiles are a second process and can be wrong without
+                // this one having done anything — most obviously right after
+                // an update, when the extension is running new code against a
+                // group the app has not written to yet. Checking on every
+                // foreground costs nothing when they already agree.
+                .onChange(of: phase) { _, now in
+                    if now == .active { settings.refreshTiles() }
                 }
         }
     }
 }
 
 struct RootView: View {
-    @Binding var deepLink: String?
+    @Binding var deepLink: LinkedPage?
     @EnvironmentObject private var library: Library
     @Environment(\.skin) private var skin
     @State private var pane = Pane.prayers
@@ -63,11 +73,11 @@ struct RootView: View {
         // The bar collapses to a pill as the reader scrolls down into a prayer
         // and returns on the way back up: more page, and no gesture to learn.
         .tabBarMinimizeBehavior(.onScrollDown)
-        .sheet(item: linkedPage) { linked in
+        .sheet(item: $deepLink) { linked in
             // The sheet is a new presentation context, so it is re-skinned
             // rather than trusted to inherit: a cross-reference opened from a
             // Terminal page must not arrive wearing gold.
-            NavigationStack { ReadingView(slug: linked.slug) }
+            NavigationStack { ReadingView(slug: linked.slug, anchor: linked.anchor) }
                 .skinned(skin)
         }
     }
@@ -82,13 +92,31 @@ struct RootView: View {
         }
     }
 
-    private var linkedPage: Binding<LinkedPage?> {
-        Binding(get: { deepLink.map(LinkedPage.init) },
-                set: { deepLink = $0?.slug })
-    }
 }
 
-struct LinkedPage: Identifiable {
+/// A page the reader was sent to, and optionally the prayer on it.
+struct LinkedPage: Identifiable, Hashable {
     let slug: String
-    var id: String { slug }
+    /// A `PrayerUnit.id`, or nothing to open at the top.
+    var anchor: String?
+
+    /// The identity has to carry the anchor as well as the page. Keyed on the
+    /// slug alone, tapping a second tile that quotes the same page would not
+    /// look like a new item to `.sheet(item:)`, and the sheet would stay where
+    /// it was.
+    var id: String { "\(slug)#\(anchor ?? "")" }
+
+    init(slug: String, anchor: String? = nil) {
+        self.slug = slug
+        self.anchor = anchor
+    }
+
+    /// `prayers://page/<slug>` — optionally `?at=<percent-encoded unit id>`.
+    init?(url: URL) {
+        let slug = url.lastPathComponent
+        guard !slug.isEmpty else { return nil }
+        let at = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "at" }?.value
+        self.init(slug: slug, anchor: at)
+    }
 }

@@ -107,6 +107,7 @@ struct InlineLine: View {
 
 struct LockTile: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
     let entry: PrayerEntry
 
     var body: some View {
@@ -124,8 +125,12 @@ struct LockTile: View {
         }
         // Read here, not carried in the entry, for the same reason the home
         // tiles read it: the timeline is a calendar and the skin is not a
-        // fact about an hour of the day.
-        .environment(\.skin, SkinStore.current)
+        // fact about an hour of the day. The scheme is academic in this slot
+        // — the system paints a Lock Screen accessory in its own monochrome
+        // whatever the palette says — but the typeface is not, and it comes
+        // from the same value.
+        .environment(\.skin, Skin.of(entry.style.kind(whenMatching: SkinStore.kind),
+                                     in: scheme))
     }
 }
 

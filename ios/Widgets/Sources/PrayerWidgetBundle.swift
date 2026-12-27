@@ -20,7 +20,7 @@ struct PrayerWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "Prayer", intent: PrayerTileIntent.self,
                                provider: PrayerProvider()) { entry in
-            PrayerTile { HomeTile(entry: entry) }
+            PrayerTile(style: entry.style) { HomeTile(entry: entry) }
                 .widgetURL(entry.destination)
         }
         .configurationDisplayName("Prayer")

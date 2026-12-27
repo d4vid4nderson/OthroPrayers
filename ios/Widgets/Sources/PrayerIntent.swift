@@ -32,6 +32,42 @@ enum TileSubject: String, AppEnum {
     ]
 }
 
+/// Which of the two designed systems the tile wears.
+///
+/// "Match the app" is the right default and it is not sufficient on its own.
+/// It depends on the app having run since the tile was placed — the theme
+/// crosses to the widget on an App Group that only the app writes — so a
+/// reader who installs an update and never opens the book is looking at a
+/// tile that is honestly reporting the last thing it was told. Worse, a
+/// reader who can see the tile is wearing the wrong theme has no way to argue
+/// with it. So the two skins are also offered outright, and the tile a reader
+/// has pinned to Terminal stays Terminal whatever the app does.
+enum TileStyle: String, AppEnum {
+    case app
+    case sanctuary
+    case terminal
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation { "Style" }
+
+    static let caseDisplayRepresentations: [TileStyle: DisplayRepresentation] = [
+        .app: DisplayRepresentation(title: "Match the app",
+                                    subtitle: "Whichever theme the book is set to"),
+        .sanctuary: DisplayRepresentation(title: "Sanctuary",
+                                          subtitle: "Serif on a dark ground, lit with one gold"),
+        .terminal: DisplayRepresentation(title: "Terminal",
+                                         subtitle: "Monospaced, two colours and an amber"),
+    ]
+
+    /// The skin this asks for, given what the book is wearing.
+    func kind(whenMatching book: Skin.Kind) -> Skin.Kind {
+        switch self {
+        case .app: book
+        case .sanctuary: .sanctuary
+        case .terminal: .terminal
+        }
+    }
+}
+
 /// One prayer, as something the configuration sheet can list.
 ///
 /// A thin shell over `TilePrayer` rather than a conformance on it: an
@@ -97,14 +133,23 @@ struct PrayerTileIntent: WidgetConfigurationIntent {
     @Parameter(title: "Prayer")
     var prayer: PrayerOption?
 
+    @Parameter(title: "Style", default: .app)
+    var style: TileStyle
+
     /// The prayer picker only appears once the reader has asked for one.
     /// Offered unconditionally it reads as a second, contradictory setting on
-    /// a tile that is showing the rotation.
+    /// a tile that is showing the rotation. The style is always offered: it
+    /// applies to all three subjects.
     static var parameterSummary: some ParameterSummary {
         When(\.$subject, .equalTo, .chosen) {
-            Summary("Show \(\.$subject)") { \.$prayer }
+            Summary("Show \(\.$subject)") {
+                \.$prayer
+                \.$style
+            }
         } otherwise: {
-            Summary("Show \(\.$subject)")
+            Summary("Show \(\.$subject)") {
+                \.$style
+            }
         }
     }
 }

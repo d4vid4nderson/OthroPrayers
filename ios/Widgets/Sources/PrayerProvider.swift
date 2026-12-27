@@ -21,12 +21,26 @@ struct PrayerEntry: TimelineEntry {
 
     var next: Hour? { then.first }
     var subject: TileSubject = .hourly
+    var style: TileStyle = .app
 
-    /// Where tapping the tile goes. The office tile opens the office; every
-    /// other tile opens the page the prayer is printed on.
+    /// Where tapping the tile goes.
+    ///
+    /// The office tile opens the office. Every other tile opens the prayer it
+    /// is showing — not merely the page that prints it, which for anything in
+    /// General Prayers meant arriving at the top of a long page with no sign
+    /// of the prayer the reader had just been looking at.
+    ///
+    /// Encoded against `.alphanumerics` rather than through `URLComponents`:
+    /// a heading can carry an ampersand ("Kyrie & the Lord's Prayer"), and
+    /// `URLComponents` leaves `&` alone in a query value because it is legal
+    /// there — which silently ends the parameter early.
     var destination: URL? {
-        let slug = subject == .office ? hour?.slug : prayer?.slug
-        return slug.flatMap { URL(string: "prayers://page/\($0)") }
+        if subject == .office {
+            return hour.flatMap { URL(string: "prayers://page/\($0.slug)") }
+        }
+        guard let prayer else { return nil }
+        let at = prayer.unit.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+        return URL(string: "prayers://page/\(prayer.slug)?at=\(at ?? "")")
     }
 }
 
@@ -93,6 +107,7 @@ struct PrayerProvider: AppIntentTimelineProvider {
         return PrayerEntry(date: date, prayer: prayer,
                            hour: HourOfTheDay.due(at: date),
                            then: HourOfTheDay.after(date, count: 3),
-                           subject: subject)
+                           subject: subject,
+                           style: configuration.style)
     }
 }
