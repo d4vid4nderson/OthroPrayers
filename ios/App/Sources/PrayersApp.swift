@@ -140,6 +140,10 @@ struct RootView: View {
             NavigationStack {
                 ReadingView(slug: linked.slug, anchor: linked.anchor).appDestination()
             }
+            // A sheet takes the phone's text size, not the one the app sets
+            // at its root, so a reader who had chosen their own saw a linked
+            // page in another. The rest of the environment does carry over.
+            .dynamicTypeSize(settings.textSizeRange)
         }
     }
 

@@ -233,6 +233,37 @@ final class SharedOrderUITests: XCTestCase {
         restoreComplineIfArranged()
     }
 
+    /// The office has to open in the text size the reader set in the app, not
+    /// the phone's. The size is given as launch arguments, which outrank what
+    /// is stored and are never saved, so no other test inherits it.
+    func testAnAcceptedOrderKeepsTheReadersTextSize() {
+        app.terminate()
+        app.launchArguments = ["-followSystemTextSize", "NO", "-textSize", "6"]
+        app.launch()
+
+        // By the start of its label: when Compline is the office due now it is
+        // a card, and the card says more than the title.
+        app.tabBars.buttons["Prayers"].tap()
+        let compline = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Compline'")).firstMatch
+        XCTAssertTrue(compline.waitForExistence(timeout: 10), "Compline not listed")
+        compline.tap()
+        let heading = app.staticTexts[sentFirst].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 10))
+        let before = heading.frame.height
+        app.navigationBars["Compline"].buttons.firstMatch.tap()
+        XCTAssertTrue(heading.waitForNonExistence(timeout: 10))
+
+        // Not `app.open`, which would launch the app again without the size.
+        deliver(compact("j9,j2,j6"))
+        confirmation().buttons["Use this order"].tap()
+        XCTAssertTrue(app.staticTexts["YOUR ARRANGEMENT"].waitForExistence(timeout: 10))
+        attach("c3-reader-text-size")
+        XCTAssertEqual(heading.frame.height, before, accuracy: 1,
+                       "the office opened in a different text size")
+        restoreComplineIfArranged()
+    }
+
     /// One prayer from another book, one prayer twice, and one that is in no
     /// book at all.
     func testACompactLinkWithBorrowedAndRepeatedPrayers() {
