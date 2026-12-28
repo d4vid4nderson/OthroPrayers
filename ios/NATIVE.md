@@ -79,16 +79,17 @@ without a compiler. There is a comment in `TodayView.swift` showing the
 
 The arrange screen can send the order on it to someone else who has the app,
 so that people praying an office together are all on the same one. **Send this
-order** opens the share sheet with a link. Tapping the link on the other phone
-opens the app, which asks before anything is replaced, says what would be, and
-then opens the office.
+order** opens a new message with a card in it: the app's icon, "Order of
+prayers for Morning Prayer", and "Tap to use it in the Prayers app". Tapping
+the card on the other phone opens the app, which asks before anything is
+replaced, says what would be, and then opens the office.
 
 It is a copy, made once. There is no server and no sync: if the sender changes
 the order later, they send it again. *Restore printed order* undoes it, as it
 does any arrangement, but does not bring back an arrangement it replaced.
 
-The link carries only references, never the text of a prayer or anything about
-the sender:
+What travels is only references, never the text of a prayer or anything about
+the sender. As a link:
 
     prayers://order?p=pb-morning&o=j3,j1,pb-general.j5&v=2
 
@@ -104,18 +105,39 @@ the sender:
 on builds with different content the same id can be a different prayer, and
 nothing can tell. Prayers the receiver's edition lacks altogether are skipped,
 and the confirmation says how many. Build 2612281557 only knows the older form
-below, and says this one could not be read.
+below, and says this one could not be read. A card needs a build with the
+add-on in it on both phones; earlier ones can only use links.
 
-**Where it works.** Tapping a `prayers://` link in Messages was confirmed on a
-real phone, with the older form below. Mail and other apps were not tried, and
-some do not make links of schemes they do not know. The link does nothing on a
-phone without the app. It used to be a file, `Morning Prayer.prayerorder`, but
-tapping one in Messages did nothing.
+**The card.** Messages only draws one for a web page or for an app with its own
+Messages add-on, and there is no website, so the app has an add-on:
+`ios/Messages`, bundle id `com.orthoprayers.western.messages`. A card can carry
+an http, https or data URL and nothing else (`MSMessage` silently drops any
+other) of at most 5,000 characters, so it carries the same order as
+
+    data:,order?t=Morning~20Prayer&p=pb-morning&o=j3,j1,pb-general.j5&v=2
+
+with the office's title, `t`, in front for the add-on to show. The add-on turns
+that back into the link and opens the app with it. iOS lets an add-on open its
+own app only, and only while the app is on the Home Screen. If the app does not
+open by itself, the add-on has an **Open in Prayers** button. Opened from
+Messages' own list of apps, it says where orders are sent from.
+
+**When it is a plain link instead.** Where the phone cannot send messages, or
+the order is too long for a card, the row opens the share sheet with the link
+as text. Links already in people's messages still open the app. Tapping one in
+Messages was confirmed on a real phone, with the older form below. Mail and
+other apps were not tried, and some do not make links of schemes they do not
+know. Before the link it was a file, `Morning Prayer.prayerorder`, but tapping
+one in Messages did nothing.
+
+**What the simulator can show.** It cannot send messages from an app, so there
+the row always falls back to the link. Its Messages app does run the add-on.
 
 The older form, `prayers://order?d=<base64url of JSON>`, is still accepted
 because people have such links in their messages. The app no longer makes it.
 
-`SharedOrder.swift` holds the link and the limits on what the app will read;
+`SharedOrder.swift` holds the link, what a card carries, and the limits on what
+the app will read; `OrderCard.swift` makes and sends the card;
 `IncomingOrder.swift` holds the question and what accepting does.
 
 ## TestFlight
@@ -203,6 +225,10 @@ None of the above applies. Xcode signs with your logged-in Apple ID rather than
 the API key, which sidesteps the portal refusal entirely: open
 `Prayers.xcodeproj`, **Product › Archive**, **Distribute App**.
 
+The Messages add-on needs its own App ID, `com.orthoprayers.western.messages`,
+and its own provisioning profile, as the widgets do. Xcode makes both with
+automatic signing; the GitHub workflow, with its one profile, does not.
+
 ### The worship recordings
 
 `project.yml` lists `Music` as a source, but **`ios/Music/` is not in this
@@ -234,7 +260,9 @@ python3 generate_icons.py --ios
 ```
 
 That writes the Xcode catalog with all three iOS appearances and copies it into
-the project. It still emits a few web favicons alongside them, left over from
+the project. It also cuts the Messages add-on's icon and the picture on an
+order's card from the finished icon; `--messages` does only that, and needs
+nothing but Pillow. It still emits a few web favicons alongside them, left over from
 the website; they are harmless and uncommitted.
 
 ## Still to do

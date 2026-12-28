@@ -124,6 +124,8 @@ targets:
     dependencies:
       - target: PrayersWidgets
         embed: true
+      - target: PrayersMessages
+        embed: true
 
   # Compiles the tiles' palette and the content model straight from the app's
   # sources, so each is defined exactly once.
@@ -157,6 +159,38 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
 
+  # The Messages add-on: what makes an order of prayers arrive as a card, and
+  # what opens the app when the card is tapped. See NATIVE.md.
+  PrayersMessages:
+    type: app-extension.messages
+    platform: iOS
+    sources:
+      - path: Messages/Sources
+      - path: Messages/Assets.xcassets
+      - path: App/Sources/SharedOrder.swift
+    info:
+      path: Messages/Info.plist
+      properties:
+        # XcodeGen fills this in for the widgets' kind of target, not this one
+        CFBundlePackageType: XPC!
+        CFBundleDisplayName: Prayers
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.message-payload-provider
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).MessagesViewController
+    settings:
+      base:
+        PRODUCT_NAME: PrayersMessages
+        PRODUCT_BUNDLE_IDENTIFIER: com.orthoprayers.western.messages
+        INFOPLIST_FILE: Messages/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        # A sticker icon set, not an app icon set: Messages icons are 4:3.
+        # Made by `generate_icons.py --messages`.
+        ASSETCATALOG_COMPILER_APPICON_NAME: iMessage App Icon
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+
   PrayersUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -180,6 +214,7 @@ schemes:
       targets:
         Prayers: all
         PrayersWidgets: all
+        PrayersMessages: all
         PrayersUITests: [test]
     run:
       config: Debug

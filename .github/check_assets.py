@@ -21,14 +21,15 @@ import sys
 
 def tracked_under(path):
     return set(subprocess.run(["git", "ls-files", str(path)],
-                              capture_output=True, text=True).stdout.split())
+                              capture_output=True, text=True).stdout.splitlines())
 
 
 missing = []
 
-root = pathlib.Path("ios/App/Resources/Assets.xcassets")
-tracked = tracked_under(root)
-for contents in root.rglob("Contents.json"):
+roots = [pathlib.Path("ios/App/Resources/Assets.xcassets"),
+         pathlib.Path("ios/Messages/Assets.xcassets")]
+tracked = set().union(*map(tracked_under, roots))
+for contents in (c for root in roots for c in root.rglob("Contents.json")):
     try:
         spec = json.loads(contents.read_text())
     except json.JSONDecodeError as e:
@@ -90,7 +91,8 @@ if missing:
     for path, why in missing[:20]:
         print(f"  {path}  — {why}")
     sys.exit(1)
-print(f"{root}: every referenced file is present and tracked")
+for root in roots:
+    print(f"{root}: every referenced file is present and tracked")
 print(f"{spec}: {len(names)} alternate icons, all present and tracked")
 if content.exists():
     print(f"{art_dir}: {len(named)} ornaments, all present and tracked")

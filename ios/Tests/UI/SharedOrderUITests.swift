@@ -1,10 +1,14 @@
+import Messages
 import XCTest
 
 /// Sending an order of prayers, and being sent one.
 ///
-/// Delivery belongs to iOS and needs a second phone to mean anything, so
-/// sending is driven as far as the share sheet, and its Copy action is used to
-/// see what the sheet was given. Receiving is driven in full.
+/// On a phone that can send messages, an order goes as a card in Messages. The
+/// simulator cannot (`canSendText` is false), so what these drive on screen is
+/// the plain link it falls back to: as far as the share sheet, whose Copy
+/// action shows what it was given. Of the card, only its payload is tested.
+/// The compose sheet, the bubble and the add-on are not covered here.
+/// Receiving a link is driven in full, and a card's add-on hands over the same.
 ///
 /// Compline is the office used, not Morning Prayer, because arrangements
 /// outlive a launch and ArrangeUITests leaves Morning Prayer rearranged.
@@ -141,6 +145,73 @@ final class SharedOrderUITests: XCTestCase {
         let slots = { (n: Int) in Array(repeating: "j1", count: n).joined(separator: ",") }
         XCTAssertEqual(SharedOrder(url: compact(slots(500)))?.prayers.count, 500)
         XCTAssertNil(SharedOrder(url: compact(slots(501))))
+    }
+
+    // MARK: What a card carries
+
+    func testACardCarriesTheOrderAndTheTitle() throws {
+        let mine = { SharedOrder.Prayer(page: "pb-morning", heading: $0) }
+        let order = SharedOrder(page: "pb-morning", prayers: [
+            mine("j3"), mine("j1"), .init(page: "pb-general", heading: "j5")])
+        let url = try XCTUnwrap(order.messageURL(title: "Morning Prayer"))
+        XCTAssertEqual(url.absoluteString,
+                       "data:,order?t=Morning~20Prayer&p=pb-morning&o=j3,j1,pb-general.j5&v=2")
+
+        let read = try XCTUnwrap(SharedOrder.read(messageURL: url))
+        XCTAssertEqual(read.order, order)
+        XCTAssertEqual(read.title, "Morning Prayer")
+        // What the add-on opens the app with is the link the app has always
+        // taken, without the title.
+        XCTAssertEqual(read.order.url.absoluteString,
+                       "prayers://order?p=pb-morning&o=j3,j1,pb-general.j5&v=2")
+    }
+
+    /// `MSMessage` drops a URL it will not carry without a word, leaving a
+    /// card that looks right and holds nothing.
+    func testMessagesAcceptsWhatACardCarries() throws {
+        let order = SharedOrder(page: office, prayers: [
+            .init(page: office, heading: "Hymn — Now, that… Regina Cæli.")])
+        let url = try XCTUnwrap(order.messageURL(title: "The Lord’s Prayer & Versicles, 100%"))
+        let message = MSMessage()
+        message.url = order.url
+        XCTAssertNil(message.url, "Messages now takes the app's own scheme")
+        message.url = url
+        let archived = try NSKeyedArchiver.archivedData(withRootObject: message,
+                                                        requiringSecureCoding: true)
+        let arrived = try XCTUnwrap(NSKeyedUnarchiver.unarchivedObject(ofClass: MSMessage.self,
+                                                                       from: archived))
+        let read = try XCTUnwrap(SharedOrder.read(messageURL: XCTUnwrap(arrived.url)))
+        XCTAssertEqual(read.order, order)
+        XCTAssertEqual(read.title, "The Lord’s Prayer & Versicles, 100%")
+    }
+
+    func testDamagedCardsAreRefused() {
+        let whole = "data:,order?t=Compline&p=western-compline&o=j3,j1&v=2"
+        XCTAssertNotNil(SharedOrder.read(messageURL: URL(string: whole)!))
+        for length in "data:,".count..<whole.count {
+            guard let url = URL(string: String(whole.prefix(length))) else { continue }
+            XCTAssertNil(SharedOrder.read(messageURL: url), "accepted \(url)")
+        }
+        for text in ["data:,order?p=a&o=j1&v=2", "data:,order?t=&p=a&o=j1&v=2",
+                     "data:,order?t=~2&p=a&o=j1&v=2", "data:,order?t=A&p=a&o=j1&v=3",
+                     "data:,order?t=A&p=a&o=~ZZ&v=2", "data:,hello",
+                     "https://example.com/order?t=A&p=a&o=j1&v=2",
+                     "prayers://order?t=A&p=a&o=j1&v=2"] {
+            XCTAssertNil(SharedOrder.read(messageURL: URL(string: text)!), "accepted \(text)")
+        }
+    }
+
+    /// Past Apple's limit there is no card, and the app sends the link instead.
+    func testAnOrderTooLongForACard() throws {
+        let order = { (count: Int) in
+            SharedOrder(page: "a", prayers: Array(repeating: .init(page: "a", heading: "j1"),
+                                                  count: count))
+        }
+        XCTAssertNotNil(order(500).messageURL(title: "A"))
+        let long = SharedOrder(page: "a", prayers: Array(
+            repeating: .init(page: "pb-general", heading: "j1"), count: 400))
+        XCTAssertNil(long.messageURL(title: "A"))
+        XCTAssertEqual(SharedOrder(url: long.url), long)
     }
 
     // MARK: Receiving

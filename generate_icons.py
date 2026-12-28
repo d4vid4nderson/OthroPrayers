@@ -16,6 +16,11 @@ meant every size above that was an upscale. Nothing is upscaled now.
     /tmp/venv/bin/pip install fonttools brotli
     /tmp/venv/bin/python generate_icons.py          # web icons
     /tmp/venv/bin/python generate_icons.py --ios    # + the Xcode catalog
+    python3 generate_icons.py --messages            # only the Messages art
+
+The Messages art (the add-on's icon and the picture on the card) is cut from
+the finished 1024px iOS icon, so that last one needs Pillow and nothing else.
+--ios does it too.
 
 Rasterising uses Playwright's Chromium (PLAYWRIGHT_BROWSERS_PATH).
 """
@@ -30,6 +35,8 @@ OUT = "assets/icons"
 SVG_MASTER = f"{OUT}/app-icon.svg"
 IOS_SET = "ios/AppIcon.appiconset"
 IOS_XCODE = "ios/App/Resources/Assets.xcassets/AppIcon.appiconset"
+MESSAGES_SET = "ios/Messages/Assets.xcassets/iMessage App Icon.stickersiconset"
+CARD_SET = "ios/App/Resources/Assets.xcassets/OrderCard.imageset"
 FONT = "fonts/uncial-antiqua.woff2"
 
 # ---- palettes, taken from the stylesheets so the icon cannot drift ---------
@@ -164,7 +171,74 @@ def ico(pngs, sizes, path):
     print(f"  favicon.ico  {'/'.join(str(s) for s in sizes)}")
 
 
+# The slots in Xcode's own "iMessage App Icon" template: idiom, points, scale.
+MESSAGES_SLOTS = [
+    ("iphone", (29, 29), 2), ("iphone", (29, 29), 3),
+    ("iphone", (60, 45), 2), ("iphone", (60, 45), 3),
+    ("ipad", (29, 29), 2), ("ipad", (67, 50), 2), ("ipad", (74, 55), 2),
+    ("universal", (27, 20), 2), ("universal", (27, 20), 3),
+    ("universal", (32, 24), 2), ("universal", (32, 24), 3),
+    ("ios-marketing", (1024, 768), 1),
+]
+
+
+def messages_art():
+    """The Messages add-on's icon, and the picture on an order's card.
+
+    Messages draws its icons four wide by three high and rounds them into an
+    oval, which cuts into the lettering if the mark fills the height. So the
+    square icon is set in a wider piece of its own ground: smaller, but whole.
+    """
+    from PIL import Image, ImageDraw
+
+    # RGB: App Store Connect refuses an icon with an alpha channel.
+    icon = Image.open(f"{IOS_SET}/AppIcon-1024.png").convert("RGB")
+    wide = Image.new("RGB", (1280, 960), LIGHT[0])
+    wide.paste(icon, ((1280 - 1024) // 2, (960 - 1024) // 2))
+
+    os.makedirs(MESSAGES_SET, exist_ok=True)
+    images = []
+    for idiom, (w, h), scale in MESSAGES_SLOTS:
+        name = f"messages-{w}x{h}@{scale}x.png"
+        # Not every slot is exactly 4:3 (67x50, 27x20), so trim to the slot's
+        # shape rather than squash the cross.
+        art = icon if w == h else wide
+        across = min(art.width, round(art.height * w / h))
+        down = min(art.height, round(art.width * h / w))
+        x, y = (art.width - across) // 2, (art.height - down) // 2
+        art.crop((x, y, x + across, y + down)) \
+           .resize((w * scale, h * scale), Image.LANCZOS) \
+           .save(f"{MESSAGES_SET}/{name}", optimize=True)
+        entry = {"filename": name, "idiom": idiom, "scale": f"{scale}x", "size": f"{w}x{h}"}
+        if idiom in ("universal", "ios-marketing"):
+            entry["platform"] = "ios"
+        images.append(entry)
+    with open(f"{MESSAGES_SET}/Contents.json", "w") as f:
+        json.dump({"images": images, "info": {"author": "xcode", "version": 1}}, f, indent=2)
+    print(f"  {MESSAGES_SET}  {len(images)} sizes")
+
+    # The card: the icon as a home screen shows it, on the Sanctuary ground.
+    # 300 x 180 points at @3x. Corners are drawn large and brought down.
+    side, corner = 1024, 230
+    mask = Image.new("L", (side, side), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, side - 1, side - 1), corner, fill=255)
+    size = 330
+    card = Image.new("RGB", (900, 540), DARK[0])
+    card.paste(icon.resize((size, size), Image.LANCZOS),
+               ((900 - size) // 2, (540 - size) // 2),
+               mask.resize((size, size), Image.LANCZOS))
+    os.makedirs(CARD_SET, exist_ok=True)
+    card.save(f"{CARD_SET}/order-card@3x.png", optimize=True)
+    with open(f"{CARD_SET}/Contents.json", "w") as f:
+        json.dump({"images": [{"filename": "order-card@3x.png", "idiom": "universal",
+                               "scale": "3x"}],
+                   "info": {"author": "xcode", "version": 1}}, f, indent=2)
+    print(f"  {CARD_SET}")
+
+
 def main():
+    if "--messages" in sys.argv:
+        return messages_art()
     want_ios = "--ios" in sys.argv
 
     dark = mark(*DARK)
@@ -232,6 +306,7 @@ def main():
             for name in os.listdir(IOS_SET):
                 shutil.copy2(os.path.join(IOS_SET, name), os.path.join(IOS_XCODE, name))
             print(f"  copied the catalog into {IOS_XCODE}")
+        messages_art()
 
 
 if __name__ == "__main__":

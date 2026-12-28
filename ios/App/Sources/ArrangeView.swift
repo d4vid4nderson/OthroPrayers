@@ -25,6 +25,8 @@ struct ArrangeView: View {
     @State private var working: [ArrangedPrayer] = []
     @State private var showPalette = false
     @State private var loaded = false
+    /// The card being sent, while Messages' own compose sheet is up.
+    @State private var card: OrderCard?
 
     var body: some View {
         List {
@@ -48,11 +50,9 @@ struct ArrangeView: View {
                 }
                 // `working`, not the saved arrangement: what is sent is what
                 // is on this screen, whether or not Done has been tapped.
-                ShareLink(item: link) {
-                    Label("Send this order", systemImage: "square.and.arrow.up")
-                }
-                .disabled(working.isEmpty)
-                .accessibilityIdentifier("order.send")
+                sendRow
+                    .disabled(working.isEmpty)
+                    .accessibilityIdentifier("order.send")
                 if arrangements.isCustomised(slug) {
                     Button(role: .destructive) {
                         arrangements.reset(slug)
@@ -83,6 +83,9 @@ struct ArrangeView: View {
                 PaletteView { unit in working.append(ArrangedPrayer(unit)) }
             }
         }
+        .sheet(item: $card) { card in
+            OrderCardComposer(card: card).ignoresSafeArea()
+        }
         // An order accepted from someone else while this sheet is open. Left
         // up, it would hold the old list and Done would save it over the new
         // one; it would also be in the way of the page about to open.
@@ -97,16 +100,28 @@ struct ArrangeView: View {
         }
     }
 
-    /// The order on this screen, as the link to send.
-    ///
-    /// As text rather than as a URL. A link sitting in a message as plain text
-    /// is what was seen to open the app on a real phone; given a URL, Messages
-    /// may make a preview card of it, and nobody has tried tapping one. No
-    /// `preview:` either: text given one loses Copy from the share sheet.
-    private var link: String {
+    /// The order on this screen.
+    private var order: SharedOrder {
         SharedOrder(page: slug, prayers: working.map {
             SharedOrder.Prayer(page: $0.page, heading: $0.heading)
-        }).url.absoluteString
+        })
+    }
+
+    /// A card in Messages wherever one can be sent, and otherwise the share
+    /// sheet with the bare link, so that the row always does something.
+    @ViewBuilder
+    private var sendRow: some View {
+        let label = Label("Send this order", systemImage: "square.and.arrow.up")
+        if let ready = OrderCard(order, title: title) {
+            Button { card = ready } label: { label }
+        } else {
+            // As text rather than as a URL. A link sitting in a message as
+            // plain text is what was seen to open the app on a real phone;
+            // given a URL, Messages may make a preview card of it, and nobody
+            // has tried tapping one. No `preview:` either: text given one
+            // loses Copy from the share sheet.
+            ShareLink(item: order.url.absoluteString) { label }
+        }
     }
 
     @ViewBuilder

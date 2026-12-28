@@ -10,9 +10,9 @@ import Foundation
 // A link and not a file: tapping a file of the app's own type in Messages did
 // nothing on a real phone, and tapping a `prayers://` link opened the app.
 //
-// Foundation only, because the tests compile this file too. A test bundle
-// cannot otherwise reach inside the app, and the escaping below has to be
-// tried on ids that no page in the book has.
+// Foundation only, because the Messages add-on and the tests compile this file
+// too. A test bundle cannot otherwise reach inside the app, and the escaping
+// below has to be tried on ids that no page in the book has.
 
 /// Which office, and which prayers in what sequence.
 ///
@@ -161,6 +161,45 @@ extension SharedOrder {
 
     private static func hexDigit(_ byte: UInt8) -> UInt8? {
         Character(UnicodeScalar(byte)).hexDigitValue.map(UInt8.init)
+    }
+}
+
+// MARK: - The card in Messages
+
+extension SharedOrder {
+    /// Apple's limit on the URL of an `MSMessage`, in characters.
+    static let maxMessageURL = 5_000
+
+    private static let messagePrefix = "data:,order?"
+
+    /// `data:,order?t=Morning~20Prayer&p=pb-morning&o=j3,j1&v=2`
+    ///
+    /// The same order, in the only kind of URL a Messages card may carry that
+    /// does not name a website: Messages takes http, https and data, and not
+    /// an app's own scheme. It is the link's own query with the office's title
+    /// in front, because the add-on that reads it has no library to look the
+    /// title up in. The version is still last.
+    ///
+    /// Nil when the order is too long for a card. The link has no such limit.
+    func messageURL(title: String) -> URL? {
+        guard let query = url.query(percentEncoded: true) else { return nil }
+        let text = "\(Self.messagePrefix)t=\(Self.escape(title))&\(query)"
+        guard text.count <= Self.maxMessageURL else { return nil }
+        return URL(string: text)
+    }
+
+    /// The order in a card, and the office's title as the sender's app had it.
+    /// The title is only for showing: the app goes by the slug.
+    static func read(messageURL: URL) -> (order: SharedOrder, title: String)? {
+        let text = messageURL.absoluteString
+        guard text.count <= maxMessageURL, text.hasPrefix(messagePrefix),
+              let link = URL(string: "prayers://order?" + text.dropFirst(messagePrefix.count)),
+              let order = SharedOrder(url: link),
+              let title = URLComponents(url: link, resolvingAgainstBaseURL: false)?
+                  .queryItems?.first(where: { $0.name == "t" })?.value.flatMap({ unescape($0) }),
+              !title.isEmpty
+        else { return nil }
+        return (order, title)
     }
 }
 
