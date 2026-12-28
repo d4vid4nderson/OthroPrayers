@@ -2935,7 +2935,42 @@ _pb_page("pb-general",
     'beseech thee, when temptation besets me, and when strong passions seek to overwhelm me, that '
     'I may remain constant in virtue and innocent in thought, word, and deed, doing such things '
     'only as are well pleasing unto thee; grant me growth in wisdom and understanding, that I may '
-    'serve thee all the days of my life; through Jesus Christ our Lord. Amen.</p>')
+    'serve thee all the days of my life; through Jesus Christ our Lord. Amen.</p>',
+    # New prayers go at the END of this page. The headings are numbered by position
+    # (j1, j2, ...) and a reader's saved arrangement refers to them by number, so
+    # inserting one higher up would silently swap the prayers they had chosen.
+    #
+    # Not from the parish booklet: added at the reader's request, transcribed from
+    # the cards posted at orthodoxadventure.tumblr.com. The wording, the capitals
+    # and the want of a closing Amen are as they stand there.
+    '<h2 class="subhead">Intercessory Prayer in the Instance of Stillbirth or Miscarriage</h2>',
+    '<p>O Lord Jesus Christ, our God, Creator of All and Conqueror of Death, in Your infinite '
+    'mercy receive our prayer as we grieve the loss of this precious infant (N.).</p>',
+    '<p>Remember (him/her) in Your Kingdom; hold (him/her) in Your everlasting embrace; grant '
+    '(him/her) rest in the bosom of Abraham, in a place of light, in a place of green pasture, in '
+    'a place of refreshment, from where pain, sorrow, and sighing have fled away. Shine, O Lord, '
+    'the light of Your countenance upon (him/her) and number (him/her) among the saints, granting '
+    '(him/her) life everlasting.</p>',
+    '<p>Extend Your loving compassion, O Lord, upon (N.), the mother of this infant, (N.), who '
+    'now bears both the pain of loss and the weight of sorrow. Comfort her broken heart, soothe '
+    'her unbearable grief, and strengthen her with Your peace. Draw near to her in her sorrow and '
+    'hold her in Your loving embrace. For you are the light and the resurrection, the comfort and '
+    'hope of all humankind.</p>',
+    '<p>Strengthen also, O Lord, (N.), the father of this infant, (N.), who mourns with his whole '
+    'heart. Uphold him in his grief and pour into him the grace of unwavering faith. Let him not '
+    'fall into despair, but, rather, draw near to You, our most merciful and loving Lord. Bless '
+    'this family with patience in their sorrow and steadfastness and unity in Your love. Through '
+    'the prayers of Your most pure and holy Mother, the Theotokos, and of all Your saints, grant '
+    'rest to this departed infant, consolation and healing to (his/her) mother and father, and '
+    'peace to this grieving family. For You are the resurrection, the life, and the repose of '
+    'this departed infant, (N.), Christ our God, and to You we offer glory, with Your eternal '
+    'Father who is without beginning and Your all-holy, good, and life-creating Spirit, now and '
+    'forever and to the ages of ages.</p>',
+    # Also not from the booklet: supplied by the reader, word for word.
+    '<h2 class="subhead">Prayer to St. Moses the Black</h2>',
+    '<p>Holy Father, Moses the Black, who conquered pride through repentance and became a vessel '
+    'of Christ&rsquo;s humility, pray for me that I may see my own sin, judge no one, and grow in '
+    'love for Christ. Amen.</p>')
 
 
 def prayerbook_hub():
