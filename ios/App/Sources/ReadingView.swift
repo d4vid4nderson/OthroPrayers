@@ -99,7 +99,10 @@ struct ReadingView: View {
         // cannot bring it back: the compiler needs it to exist to compile the
         // gate at all. Restore the line when the build runs on Xcode 27.
         .toolbar {
-            if drawn.count > 1 {
+            // Customised counts too: an order of a single prayer, which someone
+            // else can send, would otherwise hide the only way back to the
+            // printed office.
+            if drawn.count > 1 || isCustomised {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showArrange = true

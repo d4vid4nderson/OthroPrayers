@@ -119,6 +119,10 @@ final class Arrangements: ObservableObject {
 
     @Published private var byPage: [String: [ArrangedPrayer]]
 
+    /// Counts the orders accepted from other people. An open arrange sheet
+    /// watches it: see ArrangeView.
+    @Published private(set) var received = 0
+
     private static let fileName = "arrangements.json"
 
     private static var fileURL: URL {
@@ -145,6 +149,12 @@ final class Arrangements: ObservableObject {
     func save(_ prayers: [ArrangedPrayer], for slug: String) {
         byPage[slug] = prayers
         persist()
+    }
+
+    /// Save an order someone sent, once the reader has agreed to it.
+    func receive(_ prayers: [ArrangedPrayer], for slug: String) {
+        save(prayers, for: slug)
+        received += 1
     }
 
     /// Back to the printed office.

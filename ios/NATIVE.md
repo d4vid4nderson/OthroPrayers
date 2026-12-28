@@ -75,6 +75,37 @@ without a compiler. There is a comment in `TodayView.swift` showing the
   announcing its own state.
 - **The app icon follows the phone's appearance** — light, dark, tinted.
 
+## Sending an order of prayers
+
+The arrange screen can send the order on it to someone else who has the app,
+so that people praying an office together are all on the same one. **Send this
+order** opens the share sheet with a small file, `Morning Prayer.prayerorder`.
+Opening that file on the other phone asks before anything is replaced, says
+what would be, and then opens the office.
+
+It is a copy, made once. There is no server and no sync: if the sender changes
+the order later, they send it again. *Restore printed order* undoes it, as it
+does any arrangement, but does not bring back an arrangement it replaced.
+
+What is sent is JSON, and only references, never the text of a prayer or
+anything about the sender:
+
+```json
+{ "v": 1, "page": "pb-morning", "title": "Morning Prayer",
+  "prayers": [ { "page": "pb-morning", "heading": "j1" } ] }
+```
+
+- **The file type** is `com.orthoprayers.western.order`, extension
+  `prayerorder`, declared in `project.yml`.
+- **The link** `prayers://order?d=<base64url of the same JSON>` does the same
+  thing. The app never makes one; the UI tests use it, and a QR code could.
+- `heading` is a heading's id in `content.json`. Those are numbered down the
+  page, so two people on builds with different content can get a different
+  prayer for the same id. Prayers the receiver's edition lacks are skipped, and
+  the confirmation says how many.
+
+`SharedOrder.swift` holds all of it, including the limits on what it will read.
+
 ## TestFlight
 
 Uploads run from GitHub Actions, not from a Mac. Actions → **TestFlight** →

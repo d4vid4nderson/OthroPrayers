@@ -46,6 +46,14 @@ struct ArrangeView: View {
                 Button { showPalette = true } label: {
                     Label("Add a prayer", systemImage: "plus.circle")
                 }
+                // `working`, not the saved arrangement: what is sent is what
+                // is on this screen, whether or not Done has been tapped.
+                ShareLink(item: SharedOrder(page: slug, title: title, prayers: working),
+                          preview: SharePreview("\(title) — order of prayers")) {
+                    Label("Send this order", systemImage: "square.and.arrow.up")
+                }
+                .disabled(working.isEmpty)
+                .accessibilityIdentifier("order.send")
                 if arrangements.isCustomised(slug) {
                     Button(role: .destructive) {
                         arrangements.reset(slug)
@@ -76,6 +84,10 @@ struct ArrangeView: View {
                 PaletteView { unit in working.append(ArrangedPrayer(unit)) }
             }
         }
+        // An order accepted from someone else while this sheet is open. Left
+        // up, it would hold the old list and Done would save it over the new
+        // one; it would also be in the way of the page about to open.
+        .onChange(of: arrangements.received) { dismiss() }
         .task {
             // Seed from the saved arrangement, or from the printed office the
             // first time the reader opens the editor.

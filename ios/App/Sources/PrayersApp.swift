@@ -56,6 +56,15 @@ struct PrayersApp: App {
                 // anything that names its own colour still wins.
                 .foregroundStyle(design.palette.ink)
                 .onOpenURL { url in
+                    // The only files the app declares are orders of prayers.
+                    if url.isFileURL || (url.scheme == "prayers" && url.host == "order") {
+                        IncomingOrderPrompt.show(IncomingOrder(url: url, library: library),
+                                                 arrangements: arrangements,
+                                                 design: design) { slug in
+                            deepLink = LinkedPage(slug: slug)
+                        }
+                        return
+                    }
                     guard url.scheme == "prayers", url.host == "page" else { return }
                     deepLink = LinkedPage(url: url)
                 }
