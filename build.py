@@ -2918,10 +2918,13 @@ _pb_page("pb-general",
     'hearts at rest in thee we may await thy will concerning us; through Jesus Christ our Lord. '
     'Amen.</p>',
     '<h2 class="subhead">Prayer to St. Michael</h2>',
-    '<p>Holy Michael Archangel, defend us in the day of battle; be our safeguard against the '
-    'wickedness and snares of the devil. May God rebuke him, we humbly pray; and do thou, Prince '
-    'of the heavenly host, by the power of God, thrust down to hell Satan and all wicked spirits '
-    'who wander through the world for the ruin of souls. Amen.</p>',
+    # From the parish's "The Divine Liturgy: St. Peter Service Book", p. 11, which
+    # sets it as a versicle and response. The capitals are as printed there.
+    _svc_item("Saint Michael the Archangel&hellip;",
+              "Defend us in battle, Be our protection against the wickedness and snares of the "
+              "devil. May God rebuke him, we humbly pray; and do Thou, O Prince of the Heavenly "
+              "Host, by the Power of God, thrust into hell Satan, and all the evil spirits who "
+              "wander the world, seeking the ruin of souls. Amen."),
     '<h2 class="subhead">Prayer to a Guardian Angel</h2>',
     '<p>O holy guardian angel, to whose care God, in his mercy, hath committed me, stand by me now '
     'and at my last hour; protect me against all the powers of darkness; defend me from all my '
@@ -2966,11 +2969,12 @@ _pb_page("pb-general",
     'this departed infant, (N.), Christ our God, and to You we offer glory, with Your eternal '
     'Father who is without beginning and Your all-holy, good, and life-creating Spirit, now and '
     'forever and to the ages of ages.</p>',
-    # Also not from the booklet: supplied by the reader, word for word.
+    # Also not from the booklet: supplied by the reader, word for word, from the
+    # reader's handwritten card.
     '<h2 class="subhead">Prayer to St. Moses the Black</h2>',
-    '<p>Holy Father, Moses the Black, who conquered pride through repentance and became a vessel '
-    'of Christ&rsquo;s humility, pray for me that I may see my own sin, judge no one, and grow in '
-    'love for Christ. Amen.</p>')
+    '<p>Holy Father Moses the Black, who conquered pride through repentance and became a vessel '
+    'of Christ&rsquo;s humility, pray to God for me, that I may see my own sin, judge no one, and '
+    'grow in love for Christ. Amen.</p>')
 
 
 def prayerbook_hub():

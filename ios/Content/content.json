@@ -3352,10 +3352,18 @@
      "id": "j16"
     },
     {
-     "type": "paragraph",
+     "type": "cue",
      "runs": [
       {
-       "t": "Holy Michael Archangel, defend us in the day of battle; be our safeguard against the wickedness and snares of the devil. May God rebuke him, we humbly pray; and do thou, Prince of the heavenly host, by the power of God, thrust down to hell Satan and all wicked spirits who wander through the world for the ruin of souls. Amen."
+       "t": "Saint Michael the Archangel…"
+      }
+     ]
+    },
+    {
+     "type": "response",
+     "runs": [
+      {
+       "t": "Defend us in battle, Be our protection against the wickedness and snares of the devil. May God rebuke him, we humbly pray; and do Thou, O Prince of the Heavenly Host, by the Power of God, thrust into hell Satan, and all the evil spirits who wander the world, seeking the ruin of souls. Amen."
       }
      ]
     },
@@ -3464,7 +3472,7 @@
      "type": "paragraph",
      "runs": [
       {
-       "t": "Holy Father, Moses the Black, who conquered pride through repentance and became a vessel of Christ’s humility, pray for me that I may see my own sin, judge no one, and grow in love for Christ. Amen."
+       "t": "Holy Father Moses the Black, who conquered pride through repentance and became a vessel of Christ’s humility, pray to God for me, that I may see my own sin, judge no one, and grow in love for Christ. Amen."
       }
      ]
     }
