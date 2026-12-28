@@ -93,27 +93,6 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.orthoprayers.western
             CFBundleURLSchemes: [prayers]
-        # An order of prayers sent from one reader to another: see
-        # SharedOrder.swift. The app owns the type, so a file that arrives in
-        # Messages, Mail or AirDrop opens here.
-        #
-        # public.data and not public.json, though JSON is what is inside: as
-        # JSON every text viewer would claim it too, and a tap would show
-        # someone the raw file instead of offering this app.
-        UTExportedTypeDeclarations:
-          - UTTypeIdentifier: com.orthoprayers.western.order
-            UTTypeDescription: Order of Prayers
-            UTTypeConformsTo: [public.data]
-            UTTypeTagSpecification:
-              public.filename-extension: [prayerorder]
-        # Viewer: the app reads the file once and never writes back to it.
-        CFBundleDocumentTypes:
-          - CFBundleTypeName: Order of Prayers
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Owner
-            LSItemContentTypes: [com.orthoprayers.western.order]
-        # So iOS hands over a copy, and the sender's file is never held open.
-        LSSupportsOpeningDocumentsInPlace: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.orthoprayers.western
@@ -183,6 +162,10 @@ targets:
     platform: iOS
     sources:
       - path: Tests/UI
+      # The link an order of prayers travels as, compiled into the tests so
+      # its escaping can be tried directly. UI tests run outside the app and
+      # could not call it otherwise.
+      - path: App/Sources/SharedOrder.swift
     dependencies:
       - target: Prayers
     settings:

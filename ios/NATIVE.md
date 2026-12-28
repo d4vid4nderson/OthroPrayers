@@ -79,32 +79,44 @@ without a compiler. There is a comment in `TodayView.swift` showing the
 
 The arrange screen can send the order on it to someone else who has the app,
 so that people praying an office together are all on the same one. **Send this
-order** opens the share sheet with a small file, `Morning Prayer.prayerorder`.
-Opening that file on the other phone asks before anything is replaced, says
-what would be, and then opens the office.
+order** opens the share sheet with a link. Tapping the link on the other phone
+opens the app, which asks before anything is replaced, says what would be, and
+then opens the office.
 
 It is a copy, made once. There is no server and no sync: if the sender changes
 the order later, they send it again. *Restore printed order* undoes it, as it
 does any arrangement, but does not bring back an arrangement it replaced.
 
-What is sent is JSON, and only references, never the text of a prayer or
-anything about the sender:
+The link carries only references, never the text of a prayer or anything about
+the sender:
 
-```json
-{ "v": 1, "page": "pb-morning", "title": "Morning Prayer",
-  "prayers": [ { "page": "pb-morning", "heading": "j1" } ] }
-```
+    prayers://order?p=pb-morning&o=j3,j1,pb-general.j5&v=2
 
-- **The file type** is `com.orthoprayers.western.order`, extension
-  `prayerorder`, declared in `project.yml`.
-- **The link** `prayers://order?d=<base64url of the same JSON>` does the same
-  thing. The app never makes one; the UI tests use it, and a QR code could.
-- `heading` is a heading's id in `content.json`. Those are numbered down the
-  page, so two people on builds with different content can get a different
-  prayer for the same id. Prayers the receiver's edition lacks are skipped, and
-  the confirmation says how many.
+- `p` is the office's slug.
+- `o` is the prayers in order, each a heading's id in `content.json`. One
+  borrowed from another page has that page's slug and a full stop in front.
+  In slugs and ids, anything but plain letters, digits and hyphens is written
+  as `~` and two hex digits for each UTF-8 byte.
+- `v` is the version of the form. It is last so that a link cut short is
+  refused rather than read as a shorter office.
 
-`SharedOrder.swift` holds all of it, including the limits on what it will read.
+**Both people need the same build.** Heading ids are numbered down the page, so
+on builds with different content the same id can be a different prayer, and
+nothing can tell. Prayers the receiver's edition lacks altogether are skipped,
+and the confirmation says how many. Build 2612281557 only knows the older form
+below, and says this one could not be read.
+
+**Where it works.** Tapping a `prayers://` link in Messages was confirmed on a
+real phone, with the older form below. Mail and other apps were not tried, and
+some do not make links of schemes they do not know. The link does nothing on a
+phone without the app. It used to be a file, `Morning Prayer.prayerorder`, but
+tapping one in Messages did nothing.
+
+The older form, `prayers://order?d=<base64url of JSON>`, is still accepted
+because people have such links in their messages. The app no longer makes it.
+
+`SharedOrder.swift` holds the link and the limits on what the app will read;
+`IncomingOrder.swift` holds the question and what accepting does.
 
 ## TestFlight
 

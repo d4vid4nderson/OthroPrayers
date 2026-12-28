@@ -2,9 +2,9 @@ import XCTest
 
 /// Sending an order of prayers, and being sent one.
 ///
-/// The share sheet itself belongs to iOS and needs a second phone to mean
-/// anything, so sending is only driven as far as the sheet opening. Receiving
-/// is driven in full, by the link and by a file.
+/// Delivery belongs to iOS and needs a second phone to mean anything, so
+/// sending is driven as far as the share sheet, and its Copy action is used to
+/// see what the sheet was given. Receiving is driven in full.
 ///
 /// Compline is the office used, not Morning Prayer, because arrangements
 /// outlive a launch and ArrangeUITests leaves Morning Prayer rearranged.
@@ -46,16 +46,144 @@ final class SharedOrderUITests: XCTestCase {
         attach("s1-send-row")
 
         send.tap()
-        let preview = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS 'Morning Prayer — order of prayers'")).firstMatch
-        if !preview.waitForExistence(timeout: 15) { dumpTree("share-sheet") }
-        XCTAssertTrue(preview.exists, "the share sheet did not open on this order")
+        let sheet = app.descendants(matching: .any)["ActivityListView"]
+        if !sheet.waitForExistence(timeout: 15) { dumpTree("share-sheet") }
+        XCTAssertTrue(sheet.exists, "the share sheet did not open")
         attach("s2-share-sheet")
+    }
+
+    /// The link handed over is the list on the screen, Done or no Done, and
+    /// it is pasted back out as text because text is what a message carries.
+    func testTheLinkSentIsTheListOnTheScreen() {
+        openCompline()
+        openArrange()
+
+        dragThirdToTop()
+        XCTAssertTrue(app.staticTexts.matching(identifier: "prayer.row").firstMatch
+            .label.contains("Psalm 91"), "the drag did not move Psalm 91 to the top")
+        addJesusPrayer()
+
+        let sent = linkSent()
+        XCTAssertEqual(sent, "prayers://order?p=\(office)"
+                       + "&o=j3,j1,j2,j4,j5,j6,j7,j8,j9,pb-general.j5&v=2")
+
+        // And back in at the other end, over the sheet it came from.
+        deliver(URL(string: sent)!)
+        XCTAssertTrue(confirmation().staticTexts[
+            "It has 10 prayers and replaces the printed order."].exists)
+        confirmation().buttons["Use this order"].tap()
+        XCTAssertTrue(app.staticTexts["YOUR ARRANGEMENT"].waitForExistence(timeout: 10),
+                      "the office did not come back showing the order")
+        assertOrder(["PSALM 91", printedFirst, "PSALM 4", "PSALM 134", sentFirst,
+                     "THE JESUS PRAYER"])
+        restoreComplineIfArranged()
+    }
+
+    // MARK: The link itself
+
+    func testALinkCarriesAnyIdExactly() throws {
+        let awkward = ["j3", "a,b", "a.b", ",", ".", "~", "~2C", "%2C", "a b", " ", "", "+",
+                       "&v=3", "#", "%", "?=/:;@!$'()*\"\\", "The Lord’s Prayer & Versicles",
+                       "Hymn — Now, that… Regina Cæli.", "Κύριε ἐλέησον", "☦️👨‍👩‍👧", "é", "e\u{301}",
+                       "\n\t\0", "https://example.com/?o=j1,j2&v=1#x"]
+        for page in awkward {
+            let sent = SharedOrder(page: page, prayers:
+                awkward.map { .init(page: page, heading: $0) }
+                + awkward.map { .init(page: $0, heading: "j1") }
+                + awkward.map { .init(page: "pb-general", heading: $0) })
+            let text = sent.url.absoluteString
+            let got = try XCTUnwrap(SharedOrder(url: XCTUnwrap(URL(string: text))),
+                                    "unreadable: \(text)")
+            // Byte by byte: Swift calls é and e + accent equal, and they are
+            // not the same id.
+            XCTAssertEqual(Array(got.page.utf8), Array(sent.page.utf8))
+            XCTAssertEqual(got.prayers.map { Array($0.page.utf8) },
+                           sent.prayers.map { Array($0.page.utf8) })
+            XCTAssertEqual(got.prayers.map { Array($0.heading.utf8) },
+                           sent.prayers.map { Array($0.heading.utf8) })
+
+            // The same detector family makes a link in a message tappable. It
+            // has to find all of this one, with or without words around it.
+            // (Not with a full stop hard against it: past a hundred or so
+            // characters the detector then stops early.)
+            for line in [text, "Here: \(text) See you"] {
+                let found = try NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+                    .matches(in: line, range: NSRange(line.startIndex..., in: line))
+                XCTAssertEqual(found.map { $0.url?.absoluteString }, [text])
+            }
+        }
+    }
+
+    func testALinkIsShortAndPlain() {
+        let mine = { SharedOrder.Prayer(page: "pb-morning", heading: $0) }
+        let order = SharedOrder(page: "pb-morning", prayers: [
+            mine("j3"), mine("j1"), .init(page: "pb-general", heading: "j5"), mine("j3")])
+        XCTAssertEqual(order.url.absoluteString,
+                       "prayers://order?p=pb-morning&o=j3,j1,pb-general.j5,j3&v=2")
+        XCTAssertEqual(SharedOrder(url: order.url), order)
+    }
+
+    func testDamagedLinksAreRefused() {
+        let whole = "prayers://order?p=pb-morning&o=j3,j1,j2&v=2"
+        XCTAssertNotNil(SharedOrder(url: URL(string: whole)!))
+        // Cut short anywhere, it must not pass for a shorter office.
+        for length in "prayers://".count..<whole.count {
+            guard let url = URL(string: String(whole.prefix(length))) else { continue }
+            XCTAssertNil(SharedOrder(url: url), "accepted \(url)")
+        }
+        for query in ["p=a&o=~&v=2", "p=a&o=~2&v=2", "p=a&o=~ZZ&v=2", "p=a&o=~FF&v=2",
+                      "p=~2&o=j1&v=2", "p=a&o=b.c.d&v=2", "o=j1&v=2", "p=a&v=2",
+                      "p=a&o=j1&v=1", "p=a&o=j1&v=3", "p=a&o=j1&v=", "p=a&o=j1&v",
+                      "p=a&o=\(String(repeating: "j", count: 256 * 1024))&v=2"] {
+            XCTAssertNil(SharedOrder(url: URL(string: "prayers://order?\(query)")!),
+                         "accepted \(query.prefix(60))")
+        }
+        let slots = { (n: Int) in Array(repeating: "j1", count: n).joined(separator: ",") }
+        XCTAssertEqual(SharedOrder(url: compact(slots(500)))?.prayers.count, 500)
+        XCTAssertNil(SharedOrder(url: compact(slots(501))))
     }
 
     // MARK: Receiving
 
-    func testAcceptingAnOrderUsesIt() {
+    func testAcceptingACompactLinkUsesIt() {
+        app.open(compact("j9,j2,j6"))
+        let alert = confirmation()
+        XCTAssertTrue(alert.staticTexts["It has 3 prayers and replaces the printed order."].exists,
+                      "the confirmation does not say what it would do")
+        attach("c1-confirmation")
+        alert.buttons["Use this order"].tap()
+
+        XCTAssertTrue(app.staticTexts["YOUR ARRANGEMENT"].waitForExistence(timeout: 10),
+                      "the office did not open as the reader's own arrangement")
+        assertOrder([sentFirst, sentSecond, "NUNC DIMITTIS"])
+        XCTAssertFalse(app.staticTexts[printedFirst].exists,
+                       "a prayer the order left out is still on the page")
+        attach("c2-received")
+        restoreComplineIfArranged()
+    }
+
+    /// One prayer from another book, one prayer twice, and one that is in no
+    /// book at all.
+    func testACompactLinkWithBorrowedAndRepeatedPrayers() {
+        app.open(compact("j9,pb-general.j5,j2,j9,no-such-prayer"))
+        let alert = confirmation()
+        XCTAssertTrue(alert.staticTexts[
+            "It has 4 prayers and replaces the printed order. "
+            + "1 more is not in this edition and will be skipped."].exists)
+        alert.buttons["Use this order"].tap()
+
+        XCTAssertTrue(app.staticTexts["YOUR ARRANGEMENT"].waitForExistence(timeout: 10))
+        assertOrder([sentFirst, "THE JESUS PRAYER", sentSecond])
+        let twice = app.staticTexts.matching(identifier: sentFirst)
+        XCTAssertEqual(twice.count, 2, "the repeated prayer did not survive")
+        XCTAssertGreaterThan(twice.element(boundBy: 1).frame.minY,
+                             app.staticTexts[sentSecond].firstMatch.frame.minY)
+        restoreComplineIfArranged()
+    }
+
+    /// The first form of the link. The app no longer makes these, but people
+    /// have them in their messages.
+    func testAnOlderLinkStillWorks() {
         app.open(link(to: reordered()))
         let alert = confirmation()
         XCTAssertTrue(alert.staticTexts["It has 3 prayers and replaces the printed order."].exists,
@@ -82,39 +210,8 @@ final class SharedOrderUITests: XCTestCase {
         restoreComplineIfArranged()
     }
 
-    /// What Messages, Mail and AirDrop hand over is a file, so the file has to
-    /// open the same question. A simulator lets the test write one where the
-    /// app can read it, which a phone would not.
-    func testOpeningAFileAsksToo() throws {
-        #if targetEnvironment(simulator)
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appendingPathComponent("Compline.prayerorder")
-        try JSONSerialization.data(withJSONObject: reordered()).write(to: file)
-
-        app.open(file)
-        confirmation().buttons["Use this order"].tap()
-        XCTAssertTrue(app.staticTexts["YOUR ARRANGEMENT"].waitForExistence(timeout: 10),
-                      "the office did not open as the reader's own arrangement")
-        assertFirst(sentFirst, before: sentSecond)
-        restoreComplineIfArranged()
-
-        // Over the limit, and otherwise a perfectly good order.
-        var huge = reordered()
-        huge["title"] = String(repeating: "x", count: 300 * 1024)
-        try JSONSerialization.data(withJSONObject: huge).write(to: file)
-        app.open(file)
-        XCTAssertTrue(app.alerts["This order could not be read."].waitForExistence(timeout: 10),
-                      "a file over the size limit was not refused")
-        #else
-        throw XCTSkip("a test cannot put a file where the app can read it on a phone")
-        #endif
-    }
-
     func testCancellingLeavesTheOfficeAsPrinted() {
-        app.open(link(to: reordered()))
+        app.open(compact("j9,j2,j6"))
         confirmation().buttons["Cancel"].tap()
 
         openCompline()
@@ -130,26 +227,17 @@ final class SharedOrderUITests: XCTestCase {
         openArrange()
         let rows = app.staticTexts.matching(identifier: "prayer.row")
         let added = rows.matching(NSPredicate(format: "label CONTAINS 'The Jesus Prayer'")).firstMatch
-        scrollTo(app.buttons["Add a prayer"])
-        app.buttons["Add a prayer"].tap()
-        let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "palette has no search field")
-        field.tap()
-        field.typeText("Jesus")
-        let jesus = app.staticTexts["The Jesus Prayer"]
-        XCTAssertTrue(jesus.waitForExistence(timeout: 10))
-        jesus.tap()
-        XCTAssertTrue(added.waitForExistence(timeout: 10), "the prayer was not added")
+        addJesusPrayer()
 
         // Being sent an order must not cost anyone the edits they have open.
-        deliver(link(to: reordered()))
+        deliver(compact("j9,j2,j6"))
         attach("r4-over-arrange-sheet")
         confirmation().buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars.buttons["Done"].waitForExistence(timeout: 5),
                       "the arrange sheet closed because an order arrived")
         XCTAssertTrue(added.exists, "cancelling lost the reader's unsaved edits")
 
-        deliver(link(to: reordered()))
+        deliver(compact("j9,j2,j6"))
         confirmation().buttons["Use this order"].tap()
 
         XCTAssertTrue(app.staticTexts["YOUR ARRANGEMENT"].waitForExistence(timeout: 10),
@@ -171,7 +259,7 @@ final class SharedOrderUITests: XCTestCase {
         app.buttons["Add a prayer"].tap()
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 10))
 
-        deliver(link(to: reordered()))
+        deliver(compact("j9,j2,j6"))
         confirmation().buttons["Use this order"].tap()
 
         XCTAssertTrue(app.navigationBars["Compline"].waitForExistence(timeout: 10),
@@ -182,7 +270,7 @@ final class SharedOrderUITests: XCTestCase {
 
     func testUnreadableLinksChangeNothing() {
         var wrongVersion = reordered()
-        wrongVersion["v"] = 2
+        wrongVersion["v"] = 3
         var noSuchOffice = reordered()
         noSuchOffice["page"] = "no-such-office"
         var nothingKnown = reordered()
@@ -193,7 +281,11 @@ final class SharedOrderUITests: XCTestCase {
         tooMany["prayers"] = Array(repeating: ["page": office, "heading": "j1"], count: 501)
 
         let links = [URL(string: "prayers://order?d=not*an*order")!,
-                     URL(string: "prayers://order")!]
+                     URL(string: "prayers://order")!,
+                     URL(string: "prayers://order?p=\(office)&o=j9,j2&v=3")!,
+                     URL(string: "prayers://order?p=\(office)&o=j9,j2")!,
+                     URL(string: "prayers://order?p=no-such-office&o=j9,j2&v=2")!,
+                     compact("no-such-prayer"), compact(""), compact("j9,~2")]
             + [wrongVersion, noSuchOffice, nothingKnown, empty, tooMany].map(link)
         for url in links {
             app.open(url)
@@ -217,6 +309,12 @@ final class SharedOrderUITests: XCTestCase {
     private func reordered(extra: [[String: String]] = []) -> [String: Any] {
         ["v": 1, "page": office, "title": "Compline",
          "prayers": ["j9", "j2", "j6"].map { ["page": office, "heading": $0] } + extra]
+    }
+
+    /// Written out rather than made by `SharedOrder`, so the tests hold the app
+    /// to the form that is already in people's messages.
+    private func compact(_ prayers: String) -> URL {
+        URL(string: "prayers://order?p=\(office)&o=\(prayers)&v=2")!
     }
 
     private func link(to payload: [String: Any]) -> URL {
@@ -259,6 +357,70 @@ final class SharedOrderUITests: XCTestCase {
                       "Arrange sheet did not open")
     }
 
+    /// The same slow, held drag as ArrangeUITests, which explains it.
+    private func dragThirdToTop() {
+        let rows = app.staticTexts.matching(identifier: "prayer.row")
+        XCTAssertTrue(rows.element(boundBy: 2).waitForExistence(timeout: 10))
+        let third = rows.element(boundBy: 2)
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        let top = rows.element(boundBy: 0)
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0))
+        third.press(forDuration: 1.5, thenDragTo: top,
+                    withVelocity: .slow, thenHoldForDuration: 0.8)
+    }
+
+    /// Through the arrange sheet's own palette, onto the end of the list.
+    private func addJesusPrayer() {
+        scrollTo(app.buttons["Add a prayer"])
+        app.buttons["Add a prayer"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "palette has no search field")
+        field.tap()
+        field.typeText("Jesus")
+        let jesus = app.staticTexts["The Jesus Prayer"]
+        XCTAssertTrue(jesus.waitForExistence(timeout: 10))
+        jesus.tap()
+        XCTAssertTrue(app.staticTexts.matching(identifier: "prayer.row")
+            .matching(NSPredicate(format: "label CONTAINS 'The Jesus Prayer'")).firstMatch
+            .waitForExistence(timeout: 10), "the prayer was not added")
+    }
+
+    /// What the open arrange sheet hands to the share sheet: Copy, then paste
+    /// into the palette's search field. Pasting by hand, as a person would,
+    /// because iOS stops a test reading the pasteboard for itself.
+    private func linkSent() -> String {
+        let send = app.buttons["order.send"]
+        scrollTo(send)
+        send.tap()
+        let copy = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Copy'")).firstMatch
+        if !copy.waitForExistence(timeout: 15) { dumpTree("no-copy") }
+        XCTAssertTrue(copy.exists, "the share sheet does not offer Copy")
+        copy.tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 10))
+
+        scrollTo(app.buttons["Add a prayer"])
+        app.buttons["Add a prayer"].tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "palette has no search field")
+        field.tap()
+        let paste = app.menuItems["Paste"]
+        for _ in 0..<3 where !paste.exists {
+            field.press(forDuration: 1.2)
+            _ = paste.waitForExistence(timeout: 3)
+        }
+        if !paste.exists { dumpTree("no-paste") }
+        paste.tap()
+        let text = field.value as? String ?? ""
+        attach("s3-pasted")
+        // The search has its own way out, and hides the sheet's until taken.
+        app.buttons["close"].firstMatch.tap()
+        let cancel = app.navigationBars["Add a prayer"].buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        cancel.tap()
+        return text
+    }
+
     private func restoreComplineIfArranged() {
         openCompline()
         guard app.staticTexts["YOUR ARRANGEMENT"].waitForExistence(timeout: 1) else { return }
@@ -285,6 +447,13 @@ final class SharedOrderUITests: XCTestCase {
         XCTAssertTrue(b.exists, "\(second) is not on the page", file: file, line: line)
         XCTAssertLessThan(a.frame.minY, b.frame.minY,
                           "\(first) should come before \(second)", file: file, line: line)
+    }
+
+    private func assertOrder(_ headings: [String],
+                             file: StaticString = #filePath, line: UInt = #line) {
+        for (first, second) in zip(headings, headings.dropFirst()) {
+            assertFirst(first, before: second, file: file, line: line)
+        }
     }
 
     private func dumpTree(_ why: String) {

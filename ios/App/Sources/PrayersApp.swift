@@ -56,8 +56,8 @@ struct PrayersApp: App {
                 // anything that names its own colour still wins.
                 .foregroundStyle(design.palette.ink)
                 .onOpenURL { url in
-                    // The only files the app declares are orders of prayers.
-                    if url.isFileURL || (url.scheme == "prayers" && url.host == "order") {
+                    // An order of prayers someone sent: see SharedOrder.
+                    if url.scheme == "prayers", url.host == "order" {
                         IncomingOrderPrompt.show(IncomingOrder(url: url, library: library),
                                                  arrangements: arrangements,
                                                  design: design) { slug in

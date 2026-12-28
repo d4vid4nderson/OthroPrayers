@@ -48,8 +48,7 @@ struct ArrangeView: View {
                 }
                 // `working`, not the saved arrangement: what is sent is what
                 // is on this screen, whether or not Done has been tapped.
-                ShareLink(item: SharedOrder(page: slug, title: title, prayers: working),
-                          preview: SharePreview("\(title) — order of prayers")) {
+                ShareLink(item: link) {
                     Label("Send this order", systemImage: "square.and.arrow.up")
                 }
                 .disabled(working.isEmpty)
@@ -96,6 +95,18 @@ struct ArrangeView: View {
             working = arrangements.arrangement(for: slug)
                 ?? library.units(of: slug).map(ArrangedPrayer.init)
         }
+    }
+
+    /// The order on this screen, as the link to send.
+    ///
+    /// As text rather than as a URL. A link sitting in a message as plain text
+    /// is what was seen to open the app on a real phone; given a URL, Messages
+    /// may make a preview card of it, and nobody has tried tapping one. No
+    /// `preview:` either: text given one loses Copy from the share sheet.
+    private var link: String {
+        SharedOrder(page: slug, prayers: working.map {
+            SharedOrder.Prayer(page: $0.page, heading: $0.heading)
+        }).url.absoluteString
     }
 
     @ViewBuilder

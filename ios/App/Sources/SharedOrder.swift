@@ -1,31 +1,26 @@
-import CoreTransferable
 import Foundation
-import SwiftUI
-import UIKit
-import UniformTypeIdentifiers
 
-// Sending an order of prayers to someone else, and receiving one.
+// An order of prayers as a link, to send to someone else.
 //
 // People who pray an office together want to be on the same order. What
 // crosses is a copy, handed over once by whatever the share sheet offers:
 // there is no server, nothing stays in step afterwards, and neither phone
 // learns anything about the other.
+//
+// A link and not a file: tapping a file of the app's own type in Messages did
+// nothing on a real phone, and tapping a `prayers://` link opened the app.
+//
+// Foundation only, because the tests compile this file too. A test bundle
+// cannot otherwise reach inside the app, and the escaping below has to be
+// tried on ids that no page in the book has.
 
-extension UTType {
-    /// Declared in project.yml, under the app's Info.plist properties.
-    static let prayerOrder = UTType(exportedAs: "com.orthoprayers.western.order",
-                                    conformingTo: .data)
-}
-
-// MARK: - What is sent
-
-/// An order as it travels: which office, and which prayers in what sequence.
+/// Which office, and which prayers in what sequence.
 ///
 /// References only, never the words, so a prayer can only ever be drawn from
 /// the receiver's own book. The slots' UUIDs stay behind because they mean
 /// nothing on another phone, and there is no sender's name because nobody
 /// asked the sender whether to include one.
-struct SharedOrder: Codable, Hashable, Sendable {
+struct SharedOrder: Hashable, Sendable {
     struct Prayer: Codable, Hashable, Sendable {
         let page: String
         let heading: String
@@ -33,222 +28,168 @@ struct SharedOrder: Codable, Hashable, Sendable {
 
     /// Raise this only when an older app would misread the new form. A reader
     /// refuses versions it does not know rather than guessing at them.
-    static let version = 1
+    static let version = 2
 
-    /// Far beyond any real office. These bound what a stranger's file or link
-    /// can make the app do, not what a reader can arrange.
+    /// Far beyond any real office. These bound what a stranger's link can make
+    /// the app do, not what a reader can arrange.
     static let maxBytes = 256 * 1024
     static let maxPrayers = 500
 
-    let v: Int
     /// The office's slug.
     let page: String
-    /// For a person who opens the file to see what it is. The app never shows
-    /// it: the receiver's own library names the office.
-    let title: String
     let prayers: [Prayer]
 
-    init(page: String, title: String, prayers: [ArrangedPrayer]) {
-        v = Self.version
+    init(page: String, prayers: [Prayer]) {
         self.page = page
-        self.title = title
-        self.prayers = prayers.map { Prayer(page: $0.page, heading: $0.heading) }
+        self.prayers = prayers
     }
 
-    /// Nil for anything this app cannot vouch for: too big, not JSON, another
+    /// Nil for anything this app cannot vouch for: too big, damaged, another
     /// version, or no prayers at all. Whether the prayers exist is a question
     /// for the library, and is asked in `IncomingOrder`.
-    init?(data: Data) {
-        guard data.count <= Self.maxBytes,
-              let order = try? JSONDecoder().decode(SharedOrder.self, from: data),
-              order.v == Self.version,
-              (1...Self.maxPrayers).contains(order.prayers.count)
-        else { return nil }
-        self = order
-    }
-
-    /// A file handed over by Messages, AirDrop, Mail or Files, or a link of
-    /// the form `prayers://order?d=<base64url of the JSON>`.
     init?(url: URL) {
-        guard let data = url.isFileURL ? Self.contents(of: url) : Self.payload(of: url)
+        guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
         else { return nil }
-        self.init(data: data)
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+
+        if let payload = value("d") {
+            self.init(firstForm: payload)
+        } else if value("v") == String(Self.version),
+                  let page = value("p"), let list = value("o") {
+            self.init(page: page, list: list)
+        } else {
+            return nil
+        }
+    }
+}
+
+// MARK: - The link
+
+extension SharedOrder {
+    /// `prayers://order?p=pb-morning&o=j3,j1,pb-general.j5&v=2`
+    ///
+    /// Short, because the other person sees it in the message. A prayer from
+    /// the office's own page is its heading id alone; one borrowed from
+    /// another page has that page's slug and a full stop in front.
+    ///
+    /// The version goes last on purpose. A link cut short in transit loses it
+    /// and is refused, instead of quietly arriving as a shorter office. It
+    /// also means the link never ends in punctuation, which Messages would
+    /// take for the end of a sentence and leave out.
+    var url: URL {
+        var parts = URLComponents()
+        parts.scheme = "prayers"
+        parts.host = "order"
+        parts.queryItems = [
+            URLQueryItem(name: "p", value: Self.escape(page)),
+            URLQueryItem(name: "o", value: prayers.map { prayer in
+                let from = Self.escape(prayer.page), heading = Self.escape(prayer.heading)
+                // Compared as escaped, because Swift calls é the same however
+                // it is encoded and the slug has to arrive as it was.
+                return from == Self.escape(page) ? heading : "\(from).\(heading)"
+            }.joined(separator: ",")),
+            URLQueryItem(name: "v", value: String(Self.version)),
+        ]
+        // Cannot fail: the scheme and host are fixed, and what `escape`
+        // leaves behind is legal in a query as it stands.
+        return parts.url!
     }
 
-    private static func payload(of url: URL) -> Data? {
-        guard var text = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first(where: { $0.name == "d" })?.value,
-              // base64 is four characters for every three bytes
-              text.utf8.count <= maxBytes / 3 * 4 + 4
+    private init?(page: String, list: String) {
+        guard page.utf8.count + list.utf8.count <= Self.maxBytes,
+              let page = Self.unescape(page)
         else { return nil }
+        // Empty entries are kept: they are not prayers, so the library will
+        // skip and count them like any other it does not know.
+        let entries = list.split(separator: ",", maxSplits: Self.maxPrayers,
+                                 omittingEmptySubsequences: false)
+        guard entries.count <= Self.maxPrayers else { return nil }
+
+        var prayers: [Prayer] = []
+        for entry in entries {
+            let names = entry.split(separator: ".", omittingEmptySubsequences: false)
+                .map { Self.unescape($0) }
+            switch names.count {
+            case 1:
+                guard let heading = names[0] else { return nil }
+                prayers.append(Prayer(page: page, heading: heading))
+            case 2:
+                guard let from = names[0], let heading = names[1] else { return nil }
+                prayers.append(Prayer(page: from, heading: heading))
+            default:
+                return nil
+            }
+        }
+        self.init(page: page, prayers: prayers)
+    }
+
+    /// Everything but plain letters, digits and hyphens becomes `~` and two
+    /// hex digits for each byte of its UTF-8.
+    ///
+    /// A heading without an id is known by its text, which can hold anything,
+    /// the separators above included. Percent-encoding would not do: it is
+    /// undone by the time the query is read, and an escaped comma would then
+    /// look like a real one. Nothing this produces means anything to a URL, so
+    /// no app that passes the link along has a reason to change it.
+    private static func escape(_ name: String) -> String {
+        name.utf8.map { byte in
+            switch byte {
+            case UInt8(ascii: "a")...UInt8(ascii: "z"),
+                 UInt8(ascii: "A")...UInt8(ascii: "Z"),
+                 UInt8(ascii: "0")...UInt8(ascii: "9"),
+                 UInt8(ascii: "-"):
+                String(UnicodeScalar(byte))
+            default:
+                String(format: "~%02X", byte)
+            }
+        }.joined()
+    }
+
+    /// Nil when an escape is broken off or the bytes are not UTF-8.
+    private static func unescape(_ name: some StringProtocol) -> String? {
+        var bytes: [UInt8] = []
+        var rest = name.utf8.makeIterator()
+        while let byte = rest.next() {
+            guard byte == UInt8(ascii: "~") else { bytes.append(byte); continue }
+            guard let high = rest.next().flatMap(hexDigit),
+                  let low = rest.next().flatMap(hexDigit)
+            else { return nil }
+            bytes.append(high << 4 | low)
+        }
+        return String(validating: bytes, as: UTF8.self)
+    }
+
+    private static func hexDigit(_ byte: UInt8) -> UInt8? {
+        Character(UnicodeScalar(byte)).hexDigitValue.map(UInt8.init)
+    }
+}
+
+// MARK: - The first form
+
+extension SharedOrder {
+    /// `prayers://order?d=<base64url of JSON>`, which the app accepted before
+    /// it had the short form. It no longer makes these, but some are sitting
+    /// in people's messages and should go on working.
+    private struct FirstForm: Decodable {
+        let v: Int
+        let page: String
+        let title: String
+        let prayers: [Prayer]
+    }
+
+    private init?(firstForm payload: String) {
+        // base64 is four characters for every three bytes
+        guard payload.utf8.count <= Self.maxBytes / 3 * 4 + 4 else { return nil }
         // base64url is base64 with the two characters a URL would mangle
         // swapped, and the padding left off. Foundation insists on both.
-        text = text.replacingOccurrences(of: "-", with: "+")
+        var text = payload.replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
         text += String(repeating: "=", count: (4 - text.count % 4) % 4)
-        return Data(base64Encoded: text)
-    }
-
-    private static func contents(of url: URL) -> Data? {
-        // False for a file already inside our own container, which needs no
-        // permission, so the answer decides only whether to hand it back.
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer {
-            if scoped { url.stopAccessingSecurityScopedResource() }
-            discardIfInbox(url)
-        }
-        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? file.close() }
-        // One byte past the limit is enough to know it is too big, without
-        // reading the whole of whatever was sent.
-        return try? file.read(upToCount: maxBytes + 1)
-    }
-
-    /// iOS copies an opened file into the app's Inbox and leaves it there for
-    /// good. Once read it is only litter. Anywhere else the file belongs to
-    /// the reader, and is left alone.
-    private static func discardIfInbox(_ url: URL) {
-        guard let documents = FileManager.default.urls(for: .documentDirectory,
-                                                       in: .userDomainMask).first
-        else { return }
-        let inbox = documents.appendingPathComponent("Inbox").resolvingSymlinksInPath()
-        let folder = url.deletingLastPathComponent().resolvingSymlinksInPath()
-        guard folder.path == inbox.path else { return }
-        try? FileManager.default.removeItem(at: url)
-    }
-}
-
-extension SharedOrder: Transferable {
-    static var transferRepresentation: some TransferRepresentation {
-        // A file rather than bare data: Messages and Mail attach it under
-        // this name, and the name is all the other person sees before opening.
-        FileRepresentation(exportedContentType: .prayerOrder) { order in
-            // A folder of its own, so two offices, or two sends of one, never
-            // write over a file the share sheet is still reading.
-            let folder = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString, isDirectory: true)
-            try FileManager.default.createDirectory(at: folder,
-                                                    withIntermediateDirectories: true)
-            let file = folder.appendingPathComponent(order.fileName)
-            try JSONEncoder().encode(order).write(to: file, options: .atomic)
-            return SentTransferredFile(file)
-        }
-    }
-
-    private var fileName: String {
-        let name = title.components(separatedBy: CharacterSet(charactersIn: "/:\\"))
-            .joined(separator: "-")
-        return "\(name.isEmpty ? "Order of prayers" : name).prayerorder"
-    }
-}
-
-// MARK: - What is received
-
-/// An order that has arrived and is waiting on the reader's answer. Nothing
-/// is saved until they give one.
-enum IncomingOrder {
-    /// Resolved against this phone's library: every slot here can be drawn.
-    case ready(slug: String, title: String, prayers: [ArrangedPrayer], skipped: Int)
-    case unreadable
-
-    @MainActor
-    init(url: URL, library: Library) {
-        guard let order = SharedOrder(url: url),
-              let office = library.page(order.page),
-              // A page with no prayers of its own is not an office, and could
-              // not have been arranged by whoever sent this.
-              !library.units(of: order.page).isEmpty
-        else { self = .unreadable; return }
-
-        // Fresh slots, minted here; see SharedOrder.
-        let slots = order.prayers.map { ArrangedPrayer(page: $0.page, heading: $0.heading) }
-        let known = slots.filter { library.unit($0) != nil }
-        guard !known.isEmpty else { self = .unreadable; return }
-        self = .ready(slug: order.page, title: office.title,
-                      prayers: known, skipped: slots.count - known.count)
-    }
-
-    var question: String {
-        switch self {
-        case .ready(_, let title, _, _): "Use this order for \(title)?"
-        case .unreadable: "This order could not be read."
-        }
-    }
-
-    /// What accepting would do, in full, because it cannot be taken back
-    /// further than the printed order.
-    func consequence(replacingOwn: Bool) -> String {
-        switch self {
-        case .ready(_, _, let prayers, let skipped):
-            var text = prayers.count == 1 ? "It has 1 prayer" : "It has \(prayers.count) prayers"
-            text += " and replaces \(replacingOwn ? "your own arrangement" : "the printed order")."
-            if skipped > 0 {
-                text += skipped == 1
-                    ? " 1 more is not in this edition and will be skipped."
-                    : " \(skipped) more are not in this edition and will be skipped."
-            }
-            return text
-        case .unreadable:
-            return "Nothing has been changed."
-        }
-    }
-}
-
-/// Asks before an order that has arrived is used.
-///
-/// In a window of its own rather than as an alert on the root view. An order
-/// can arrive while any depth of sheets is up, including the arrange sheet
-/// with edits not yet saved, and the question has to reach the reader there
-/// without disturbing what is under it. A window above them all does not
-/// depend on which of them happens to be free to present an alert.
-@MainActor
-enum IncomingOrderPrompt {
-    private static var window: UIWindow?
-
-    static func show(_ order: IncomingOrder, arrangements: Arrangements, design: Design,
-                     opening: @escaping (String) -> Void) {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive })
-                ?? scenes.first
-        else { return }
-
-        // One question at a time: a second order takes the place of the first,
-        // which nobody has agreed to.
-        close()
-
-        let alert: UIAlertController
-        switch order {
-        case .ready(let slug, _, let prayers, _):
-            alert = UIAlertController(
-                title: order.question,
-                message: order.consequence(replacingOwn: arrangements.isCustomised(slug)),
-                preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in close() })
-            alert.addAction(UIAlertAction(title: "Use this order", style: .default) { _ in
-                close()
-                arrangements.receive(prayers, for: slug)
-                opening(slug)
-            })
-        case .unreadable:
-            alert = UIAlertController(title: order.question,
-                                      message: order.consequence(replacingOwn: false),
-                                      preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .cancel) { _ in close() })
-        }
-
-        let above = UIWindow(windowScene: scene)
-        above.windowLevel = .alert
-        // A window outside the SwiftUI tree inherits none of the theme.
-        above.overrideUserInterfaceStyle = design.theme.colorScheme == .dark ? .dark : .light
-        above.tintColor = UIColor(design.palette.accent)
-        above.rootViewController = UIViewController()
-        above.isHidden = false
-        window = above
-        above.rootViewController?.present(alert, animated: true)
-    }
-
-    private static func close() {
-        window?.isHidden = true
-        window = nil
+        guard let data = Data(base64Encoded: text), data.count <= Self.maxBytes,
+              let order = try? JSONDecoder().decode(FirstForm.self, from: data),
+              order.v == 1,
+              (1...Self.maxPrayers).contains(order.prayers.count)
+        else { return nil }
+        self.init(page: order.page, prayers: order.prayers)
     }
 }
